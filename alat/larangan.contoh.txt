@@ -1,0 +1,5 @@
+# Contoh daftar larangan untuk CI — SEMUA NAMA KARANGAN. Daftar asli: alat/larangan.txt (laptop Dika, di .gitignore).
+# Satu nama per baris; dicocokkan sebagai kata utuh, tanpa beda huruf besar/kecil.
+Budi Contohwan
+PT Nama Asli Fiktif
+Toko Larangan Uji
