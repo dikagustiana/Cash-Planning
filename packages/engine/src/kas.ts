@@ -251,15 +251,40 @@ export function hitungKasPT(input: InputKasPT): HasilKasPT {
     setRen(b.id, i, { nilai, rendah, tinggi, keyakinan: s.keyakinan, asal: s.asal, usdSen: s.usdSen, kursX100: s.kursX100, catatan: s.catatan });
   }
 
+  // Cakupan data bank: per rekening yang punya jangkar, tanggal terakhir yang sudah tercermin di saldo
+  // (tanggal jangkar atau mutasi terimpor sesudahnya). Dipakai untuk pencairan yang sudah keluar (P5 #1).
+  const cakupRek = new Map<string, Tanggal>();
+  for (const s of input.saldo) {
+    const l = cakupRek.get(s.rekeningId);
+    if (!l || s.tanggal > l) cakupRek.set(s.rekeningId, s.tanggal);
+  }
+  for (const m of input.mutasi) {
+    const l = cakupRek.get(m.rekeningId);
+    if (l && m.tanggal > l) cakupRek.set(m.rekeningId, m.tanggal);
+  }
+  const cakupTerbaru = [...cakupRek.values()].reduce<Tanggal | null>((t, x) => (!t || x > t ? x : t), null);
+  const cakupTerlama = [...cakupRek.values()].reduce<Tanggal | null>((t, x) => (!t || x < t ? x : t), null);
+
   // Pencairan Dana Pusat -> baris masuk (dua sisi: buku Pusat memakai data yang sama).
   // Waktu = tanggal keluar nyata bila ada, selain itu minggu rencana.
+  // Pencairan yang sudah keluar dan tanggal keluarnya sudah tercakup data bank PT sudah ada di saldo
+  // (lewat jangkar atau mutasi, berlabel atau belum): tidak direncanakan lagi; label Dana Pusat dinetralkan ke sini dulu.
   let tanggalDanaPertama: Tanggal | null = null;
+  let danaTercermin = 0;
   for (const c of input.pencairan ?? []) {
     if (c.ptId !== input.ptId) continue;
     const ikut = STATUS_KOMITMEN.has(c.status) || (input.sertakanUsulan && c.status === 'diusulkan');
     if (!ikut || !barisDanaMasuk) continue;
     const t = c.tanggalKeluar ?? c.minggu;
     if (!tanggalDanaPertama || t < tanggalDanaPertama) tanggalDanaPertama = t;
+    const sudahKeluar = c.status === 'dicatat_keluar' || c.status === 'diterima_pt';
+    if (sudahKeluar && c.tanggalKeluar && cakupTerbaru && c.tanggalKeluar <= cakupTerbaru) {
+      danaTercermin += c.jumlah;
+      if (cakupTerlama && c.tanggalKeluar > cakupTerlama) {
+        peringatan.push(`pencairan ${c.tanggalKeluar} dianggap sudah ada di saldo bank; ada rekening yang datanya belum sampai tanggal itu — impor rekening koran`);
+      }
+      continue;
+    }
     const i = mingguKomitmen(t, `pencairan ${c.status}`);
     if (i === null) continue;
     const k: Keyakinan = c.status === 'diusulkan' ? 'C' : c.status === 'disetujui' ? 'B' : 'A';
@@ -289,6 +314,8 @@ export function hitungKasPT(input: InputKasPT): HasilKasPT {
     const ren = rencana.get(id) ?? [];
     let kolam = (aktual.get(id) ?? []).reduce((t, x) => t + x, 0)
       + (danaSebelumW1.get(id) ?? []).filter((x) => tanggalDanaPertama !== null && x.tanggal >= tanggalDanaPertama).reduce((t, x) => t + x.v, 0);
+    // label untuk pencairan yang sudah tercermin di saldo habis lebih dulu (pencairan itu paling awal)
+    if (id === barisDanaMasuk?.id) kolam = Math.max(0, kolam - danaTercermin);
     const sisa = minggu.map((_, i) => {
       const r = ren[i];
       if (!r) return 0;

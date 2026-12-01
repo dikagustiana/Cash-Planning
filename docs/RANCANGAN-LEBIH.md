@@ -125,4 +125,29 @@ Model data inti (skema lengkap di `supabase/migrations/`):
 
 ## Tabel penutup
 
-Diisi di akhir pembangunan (lihat bawah).
+Status tiap gagasan "versi terbaik" pada akhir pembangunan. **Dibangun** = ada di kode dan diuji (bukti di `docs/HASIL.md`); **diusulkan** = menunggu keputusan atau data Dika; **dibuang** = tidak dibangun, dengan alasan.
+
+| Bagian | Gagasan | Status | Bukti / alasan |
+| --- | --- | --- | --- |
+| 1 Grid | Sel dengan rendah/tinggi, keyakinan A/B/C, asal, pemilik baris; tiga lintasan saldo | dibangun | `engine/kas.ts`; uji "rentang pesimis/optimis"; uji layar grid |
+| 1 Grid | Laci sel: rumus driver, audit, aktual; sel aktual terkunci | dibangun | uji layar "sel berstatus aktual tidak punya form ubah", "panel driver tampil dan tersimpan" |
+| 1 Grid | Peta ketidakpastian (urut menurut lebar rentang) | dibangun | kotak "Peta ketidakpastian" di grid (`docs/layar/grid-gjp-*`) |
+| 2 Aktual | Pengurai 4 bank di balik `MutasiMentah`, pencocokan aturan → jumlah ±1% → nama lawan, alasan cocok, deteksi ganda lewat `sidik` | dibangun | uji pengurai (engine), uji layar Aktual (impor, ganda dilewati, OCBC ke rekening BCA ditolak) |
+| 2 Aktual | Belajar aturan dari koreksi manual | dibangun | uji layar "kategorikan mutasi … menambah aturan" |
+| 2 Aktual | Tata letak ekspor bank ASLI | diusulkan | pengurai dibangun dari tata letak umum + berkas REKAAN; perlu contoh ekspor asli dari Dika (pekerjaan "kirim contoh ekspor <bank>") |
+| 2 Aktual | Kunci minggu dan gulir yang membawa sisa minggu terkunci; minggu ke-13 dari driver/jadwal | dibangun | uji RLS "gulir membawa sisa minggu yang dikunci (P2 #7)", `lib/isiMinggu13.test.ts` |
+| 3 Dana Pusat | Buku besar Pusat, cadangan terkunci, alur usul → setujui Dika → catat keluar → terima, gerbang dibekukan, siapa/kapan/IP | dibangun | uji RLS "Dana Pusat: tidak ada uang tercatat cair tanpa persetujuan Pemilik" (12 kasus); IP di tabel rahasia (P3 #3) |
+| 3 Dana Pusat | Tanda tangan perjanjian di dalam aplikasi | dibuang | di luar aplikasi; aplikasi menyimpan unggahan perjanjian/bukti sebagai syarat catat keluar |
+| 4 Lab | Penggeser alokasi & tuas driver, dampak seketika, laba per rupiah dana | dibangun | uji layar Lab |
+| 4 Lab | Pengoptimal tertutup → jadikan usulan pencairan | dibangun | uji layar "pengoptimal lalu jadikan usulan pencairan" |
+| 5 Pekerjaan | Pembangkit murni dengan kunci stabil, tutup otomatis, tidak menggandakan, urut rupiah dibuka, bukti wajib | dibangun | uji engine pekerjaan; uji RLS "pekerjaan" (bukti harus ada di penyimpanan, sinkron) |
+| 6 Antarperusahaan | Matriks dua sisi + pihak terkait, selisih → pekerjaan rekon, keluar terkait butuh izin | dibangun | uji engine "saling hapus", uji RLS "keluar ke pihak terkait butuh persetujuan Pemilik" |
+| 7 Prioritas | Air terjun per minggu merah, tunda digulir, banding tunda vs cairkan Dana Pusat | dibangun | uji layar "air terjun GASTRON" |
+| 8 Utang | Generator jadwal anuitas/pokok tetap (keyakinan C), DSCR bergulir, covenant, utang ke Pusat otomatis | dibangun | `engine/utang.ts`; uji layar "DSCR Gastron dengan covenant" |
+| 8 Utang | Jadwal fasilitas ASLI | diusulkan | data asli dimuat Dika lewat Impor awal |
+| 9 Menara | Kartu per PT + kalimat putusan dari mesin, Dana Pusat, keputusan menunggu, 5 pekerjaan teratas, akurasi, peringatan basi | dibangun | uji layar Menara; `docs/layar/menara-*` |
+| 10 Akses | RLS semua tabel, storage per prefiks PT, audit, satu pemilik, fungsi `security definer` | dibangun | 66 uji RLS di Postgres sungguhan |
+| 10 Akses | MFA untuk Pemilik, matikan pendaftaran publik | diusulkan | pengaturan proyek Supabase milik Dika (`docs/PASANG.md`) |
+| 11 Data | Data REKAAN berbentuk sama dengan bagian 1; paket impor awal JSON + XLSX dengan pratinjau dan galat per baris | dibangun | uji `packages/data`; uji layar impor awal & templat |
+
+Setiap bagian punya setidaknya satu hal di atas lantainya yang dibangun.

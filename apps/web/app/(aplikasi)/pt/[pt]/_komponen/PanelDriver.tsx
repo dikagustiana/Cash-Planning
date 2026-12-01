@@ -1,5 +1,6 @@
 'use client';
 import { useMemo, useState } from 'react';
+import { METRIK_DRIVER as METRIK, formatMetrik } from '@/lib/metrikDriver';
 import { jalankanDriver, labelTanggal, type CustomerGas, type KodeDriver } from '@kas/engine';
 import { Rp } from '@/komponen/Angka';
 import { FormAksi } from '@/komponen/FormAksi';
@@ -68,7 +69,10 @@ export function PanelDriver({ ptId, versiId, w1, minggu, kode, parameter, bolehT
             </tbody>
           </table></div>
           <div className="flex flex-wrap gap-4">
-            {Object.entries(hasil.h.metrik).map(([k, v]) => <span key={k}><span className="redup">{k}</span> <Rp n={v} ringkas /></span>)}
+            {Object.entries(hasil.h.metrik).map(([k, v]) => {
+              const m = METRIK[k];
+              return <span key={k} data-testid={`metrik-${k}`}><span className="redup">{m?.label ?? k}</span> {!m || m.jenis === 'rp' ? <Rp n={v} ringkas /> : <span className="angka">{formatMetrik(m.jenis, v)}</span>}</span>;
+            })}
           </div>
         </>
       )}

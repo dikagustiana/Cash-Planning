@@ -19,7 +19,7 @@ Dika meminta mandor memutuskan semuanya dulu ("kamu aja yang putusin dulu semuan
 
 | # | Keputusan | Alasan |
 | --- | --- | --- |
-| T1 | Repo kerja `dikagustiana/Cash-Planning` cabang `claude/compassionate-cannon-65ptag`, bukan `kas-grup` | Hanya repo itu yang tersedia di sesi |
+| T1 | Repo kerja `dikagustiana/Cash-Planning` cabang `claude/compassionate-cannon-65ptag` (PR #1), penutup di `claude/gallant-goldberg-avyxq5` (PR #2, berbasis #1) setelah sesi pertama terputus; bukan `kas-grup` | Hanya repo itu yang tersedia di sesi |
 | T2 | Monorepo pnpm: `packages/engine` (murni), `apps/web` (Next.js 15 App Router), `supabase/` (migrasi, seed, uji RLS) | Mesin bisa diuji tanpa basis data |
 | T3 | Uang = bilangan bulat rupiah (`number`, dijaga `Number.isSafeInteger`). Perkalian USD × kurs memakai `BigInt`. USD disimpan sen (USD×100), kurs disimpan ×100 | Rp15M jauh di bawah 9×10^15; BigInt hanya di perkalian yang bisa meluap |
 | T4 | Pembulatan: setengah menjauhi nol, **sekali per sel**. Driver boleh menghitung pecahan, hasil sel dibulatkan sekali; jumlah, saldo, konsolidasi murni bilangan bulat | Satu aturan, bisa diuji, tidak ada selisih rupiah di total |

@@ -40,7 +40,7 @@ export function Perbandingan({ daftar, namaPT }: { daftar: SkenarioLab[]; namaPT
                 <td>{i === 0 ? namaPT[pt] ?? pt : ''}</td><td className="redup">{m.label}</td>
                 {kolom.map(({ s, r }) => {
                   const x = r?.perPT.find((p) => p.ptId === pt)?.[m.kunci];
-                  return <td key={s.id} className="angka">{x === undefined ? '' : m.kunci === 'labaPerDana' ? (x === null ? '-' : Number(x).toFixed(2)) : <Rp n={x as number} ringkas />}</td>;
+                  return <td key={s.id} className="angka">{x === undefined ? '' : m.kunci === 'labaPerDana' ? (x === null ? '-' : Number(x).toFixed(2).replace('.', ',')) : <Rp n={x as number} ringkas />}</td>;
                 })}
               </tr>
             )))}

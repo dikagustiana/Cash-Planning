@@ -16,7 +16,7 @@ export default async function LayoutAplikasi({ children }: { children: React.Rea
           MODE DEMO — semua angka dan nama adalah REKAAN · hari ini {hariIni}
         </div>
       )}
-      <header className="tak-cetak flex items-center gap-4 px-4 py-2 border-b" style={{ borderColor: 'var(--garis)', background: 'var(--panel)' }}>
+      <header className="tak-cetak flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 border-b" style={{ borderColor: 'var(--garis)', background: 'var(--panel)' }}>
         <Link href="/" className="font-bold text-sm" style={{ color: 'var(--teks)', textDecoration: 'none' }}>Kas Grup</Link>
         <Navigasi pts={pts} grup={grup} pemilik={sesi.anggota.peran === 'pemilik'} />
         <div className="ml-auto flex items-center gap-2 text-xs">
