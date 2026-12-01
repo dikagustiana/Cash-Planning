@@ -3,6 +3,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { masuk } from './bantu';
 
+// data demo segar untuk berkas ini (rute hanya hidup saat KAS_UJI=1)
+test.beforeAll(async ({ request }) => { await request.post('/uji-reset'); });
+
 const BCA = path.join(path.dirname(fileURLToPath(import.meta.url)), 'berkas', 'bca-rekaan.csv');
 const OCBC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'berkas', 'ocbc-rekaan.csv');
 

@@ -2,6 +2,9 @@ import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import { masuk } from './bantu';
 
+// data demo segar untuk berkas ini (rute hanya hidup saat KAS_UJI=1)
+test.beforeAll(async ({ request }) => { await request.post('/uji-reset'); });
+
 const PDF = path.join(process.cwd(), 'uji', 'berkas', 'bukti-kerja-rekaan.pdf');
 
 test('Pekerjaan: pemilik melihat register; keuangan GJP tidak melihat PT Winata', async ({ page }) => {

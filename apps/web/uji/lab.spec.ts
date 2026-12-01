@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { masuk } from './bantu';
 
+// data demo segar untuk berkas ini (rute hanya hidup saat KAS_UJI=1)
+test.beforeAll(async ({ request }) => { await request.post('/uji-reset'); });
+
 test('Lab: pemilik menggeser trip GJP, memakai pengoptimal, menyimpan skenario', async ({ page }) => {
   await masuk(page, 'masuk-pemilik');
   await page.goto('/lab');

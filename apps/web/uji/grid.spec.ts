@@ -1,6 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
 import { masuk } from './bantu';
 
+// data demo segar untuk berkas ini (rute hanya hidup saat KAS_UJI=1)
+test.beforeAll(async ({ request }) => { await request.post('/uji-reset'); });
+
 /** Urai teks rupiah penuh: "1.234.567" -> 1234567, "(1.234.567)" -> -1234567, "-" -> 0. */
 function urai(t: string): number {
   const s = t.trim();

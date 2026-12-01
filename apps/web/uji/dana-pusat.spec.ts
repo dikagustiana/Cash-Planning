@@ -2,6 +2,9 @@ import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import { masuk } from './bantu';
 
+// data demo segar untuk berkas ini (rute hanya hidup saat KAS_UJI=1)
+test.beforeAll(async ({ request }) => { await request.post('/uji-reset'); });
+
 // Data demo REKAAN hidup di memori server dan berubah sepanjang uji: uji di bawah berurutan & saling bergantung.
 test.describe.serial('Dana Pusat', () => {
   const kartuGastron = (page: import('@playwright/test').Page) =>

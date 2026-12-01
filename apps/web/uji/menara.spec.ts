@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { masuk } from './bantu';
 
+// data demo segar untuk berkas ini (rute hanya hidup saat KAS_UJI=1)
+test.beforeAll(async ({ request }) => { await request.post('/uji-reset'); });
+
 test('Menara: pemilik melihat tiga PT, Dana Pusat, keputusan menunggu', async ({ page }) => {
   await masuk(page, 'masuk-pemilik');
   for (const pt of ['GJP', 'WINATA', 'GASTRON']) await expect(page.getByTestId(`kartu-${pt}`)).toBeVisible();

@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { masuk } from './bantu';
 
+// data demo segar untuk berkas ini (rute hanya hidup saat KAS_UJI=1)
+test.beforeAll(async ({ request }) => { await request.post('/uji-reset'); });
+
 /** PT contoh unik per jalannya uji (huruf saja) supaya uji bisa diulang di server yang sama. */
 const huruf = (n: number) => Array.from({ length: 6 }, (_, i) => String.fromCharCode(65 + ((n >> (i * 2)) % 26))).join('');
 const idUji = `T${huruf(Date.now() % 100000)}`;
