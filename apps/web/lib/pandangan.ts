@@ -209,7 +209,7 @@ export function bangunPandangan(isi: IsiData, hariIni: Tanggal, opsi: { injeksiL
     const temuan: string[] = [...kas.peringatan];
     const tanpaIzin = keluarTerkaitTanpaIzin(isi, pt.id);
     if (tanpaIzin.length) temuan.unshift(`${tanpaIzin.length} keluar ke pihak terkait tanpa persetujuan Pemilik`);
-    if (d.langgar) temuan.push(`DSCR di bawah covenant ${(covenantX100! / 100).toFixed(2)}x`);
+    if (d.langgar) temuan.push(`DSCR di bawah covenant ${(covenantX100! / 100).toFixed(2).replace('.', ',')}x`);
     if (!versi) temuan.unshift('belum ada versi rencana aktif');
     const putusan = versi ? putusanPT(kas, pt.nama) : `${pt.nama}: belum ada rencana aktif — angka hanya dari saldo dan aktual.`;
     hasil.push({ pt: { ...pt, saldoMinimum: saldoMin }, versi, baris, kategori: isi.kategori.filter((k) => k.ptId === pt.id), kas, kasDenganUsulan, putusan, gerbang, dscr: d, covenantX100, injeksiDasar, injeksiPesimis, airTerjun: at, usulanPending, mutasiBelumCocok: belum, temuan });

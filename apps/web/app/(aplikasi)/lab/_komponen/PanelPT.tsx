@@ -8,8 +8,8 @@ import { StripMinggu } from '@/komponen/StripMinggu';
 export function formatTuas(d: DefTuas, v: number): string {
   if (d.satuan === 'rupiah') return rp(v);
   if (d.satuan === 'kurs') return rp(Math.round(v / 100));
-  if (d.satuan === 'persen') return `${v.toFixed(1)}%`;
-  if (d.satuan === 'angka') return v.toFixed(1);
+  if (d.satuan === 'persen') return `${v.toFixed(1).replace('.', ',')}%`;
+  if (d.satuan === 'angka') return v.toFixed(1).replace('.', ',');
   return `${Math.round(v)} hari`;
 }
 
@@ -57,7 +57,7 @@ export function PanelPT({ ptId, nama, saldoMinimum, defs, tuas, hasil, total, be
         <span className="redup">Minimum <Rp n={saldoMinimum} ringkas /></span>
       </div>
       <div className="text-xs" data-testid={`laba-${ptId}`}>
-        Laba per rupiah dana: <b className="angka">{hasil.labaPerDana === null ? '-' : hasil.labaPerDana === 0 ? '0 (dana menutup defisit)' : `Rp ${hasil.labaPerDana.toFixed(2)}`}</b>
+        Laba per rupiah dana: <b className="angka">{hasil.labaPerDana === null ? '-' : hasil.labaPerDana === 0 ? '0 (dana menutup defisit)' : `Rp ${hasil.labaPerDana.toFixed(2).replace('.', ',')}`}</b>
       </div>
     </section>
   );
