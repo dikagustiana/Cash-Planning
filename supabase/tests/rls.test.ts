@@ -296,6 +296,30 @@ describe('Dana Pusat: tidak ada uang tercatat cair tanpa persetujuan Pemilik', (
     });
   });
 
+  it('P5 #3 jadwal kembali diatur ulang sesudah bayar sebagian: sisa pokok tidak terhitung dua kali', async () => {
+    await sebagai(U.pemilik, async (q) => {
+      const id = await usul(q);
+      await q(`select setujui_pencairan($1, $2)`, [id, ID.versiGJP]);
+      await q(`select catat_keluar_pencairan($1, 'PUSAT/tf.pdf', 'PUSAT/perjanjian.pdf')`, [id]);
+      const k = (await q(`select id from pencairan_kembali where pencairan_id = $1`, [id])).rows[0].id;
+      // pinjaman 1.000, diterima 400 pokok + 10 bunga
+      await q(`select catat_kembali_diterima($1, 400, 10, $2)`, [k, SENIN]);
+      // sisa pokok 1.000 - 400 = 600, dijadwal ulang 2 × 300
+      await q(`select atur_jadwal_kembali($1, $2::jsonb)`, [id, JSON.stringify([{ tanggal: tambah(SENIN, 28), pokok: 300, bunga: 5 }, { tanggal: tambah(SENIN, 56), pokok: 300, bunga: 5 }])]);
+      const r = await q(`select coalesce(sum(pokok - pokok_diterima) filter (where status = 'rencana'), 0)::int sisa,
+                                coalesce(sum(pokok_diterima), 0)::int diterima, count(*)::int n from pencairan_kembali where pencairan_id = $1`, [id]);
+      // tangan: rencana tersisa = 300 + 300 = 600 (bukan 600 + 600 = 1.200); yang sudah diterima tetap 400
+      expect(r.rows[0]).toMatchObject({ sisa: 600, diterima: 400, n: 3 });
+      // baris lama ditutup sebesar yang diterima
+      const lama = (await q(`select pokok, bunga, status from pencairan_kembali where id = $1`, [k])).rows[0];
+      expect(lama).toMatchObject({ pokok: '400', bunga: '10', status: 'diterima_pusat' });
+      // jadwal ulang berikutnya tetap konsisten: sisa masih 600
+      await q(`select atur_jadwal_kembali($1, $2::jsonb)`, [id, JSON.stringify([{ tanggal: tambah(SENIN, 84), pokok: 600, bunga: 0 }])]);
+      const r2 = await q(`select coalesce(sum(pokok - pokok_diterima) filter (where status = 'rencana'), 0)::int sisa from pencairan_kembali where pencairan_id = $1`, [id]);
+      expect(r2.rows[0].sisa).toBe(600);
+    });
+  });
+
   it('jejak persetujuan yang dibaca keuangan PT tidak memuat angka Pusat atau IP (#3)', async () => {
     const c = await pool.connect();
     let id = '';

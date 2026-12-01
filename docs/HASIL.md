@@ -6,10 +6,10 @@ Bukti uji untuk PR draf. Semua angka dan nama di repo adalah REKAAN. Keluaran di
 
 | Rangkaian | Perintah | Sebelum → sesudah | Keterangan |
 | --- | --- | --- | --- |
-| Mesin kas (`packages/engine`) | `pnpm --filter @kas/engine test` | 143 (sebelum perbaikan P2) → **154 lulus** | +11 uji untuk temuan P2 (netting Dana Pusat lintas minggu, komitmen lewat jadwal, driver, akurasi) dan pembangkit pekerjaan P4 |
-| Skema + RLS di Postgres 16 sungguhan | `pnpm test:db` | 58 (sebelum perbaikan P3/P4) → **66 lulus** | +8 uji untuk temuan P3/P4; dijalankan sebagai `authenticated`, `anon`, `service_role` |
+| Mesin kas (`packages/engine`) | `pnpm --filter @kas/engine test` | 143 (sebelum perbaikan P2) → 154 → **157 lulus** | +11 uji untuk P2/P4; +3 uji P5 #1 (pencairan yang sudah tercakup saldo bank) |
+| Skema + RLS di Postgres 16 sungguhan | `pnpm test:db` | 58 (sebelum perbaikan P3/P4) → 66 → **67 lulus** | +8 uji P3/P4; +1 uji P5 #3 (jadwal kembali sesudah bayar sebagian); dijalankan sebagai `authenticated`, `anon`, `service_role` |
 | Data REKAAN & seed (`packages/data`) | `pnpm --filter @kas/data test` | **40 lulus** | termasuk identitas konsolidasi: saldo PT + Pusat = konsolidasi + selisih |
-| Web, uji unit (`apps/web`) | `pnpm --filter @kas/web test` | 34 (awal sesi penutup) → **39 lulus** | +5 uji format metrik driver |
+| Web, uji unit (`apps/web`) | `pnpm --filter @kas/web test` | 34 (awal sesi penutup) → **43 lulus** | +5 uji format metrik driver; +3 uji gulir sementara (P5 #2); +1 uji cermin demo P5 #3 |
 | Uji layar (Playwright, mode demo) | `pnpm test:e2e` | 43 (commit b708c2e) → **44 lulus, 1 dilewati** | +1 uji ponsel 390 px untuk 14 halaman; yang dilewati: uji sel aktual di grid, dilewati bila data demo tidak punya sel aktual |
 | Tipe + lint + pemindai | `pnpm typecheck && pnpm lint` | bersih | pemindai: 188 berkas, tanpa rahasia/angka asli |
 | CI GitHub (`pnpm check` + Postgres) | workflow `CI` | gagal → **hijau** | gagal sebelumnya: uji Lab 390 px (+21 px di font CI). Hijau pertama di commit 419b254 |
@@ -31,7 +31,7 @@ Mesin kas (`packages/engine/test/kas.test.ts`, keluaran verbose):
 ✓ Dana Pusat dua sisi > pencairan disetujui muncul sebagai masuk PT dan keluar Pusat, saling hapus di konsolidasi
 ✓ Dana Pusat dua sisi > pencairan yang sudah diterima dan tampak di mutasi tidak dihitung dua kali
 ✓ Dana Pusat dua sisi > cadangan berhenti sesudah tanggalnya; lepas cadangan mengurangi cadangan
-Tests  154 passed (154)
+Tests  157 passed (157)
 ```
 
 Uji tolak di Postgres (`supabase/tests/rls.test.ts`, cuplikan):
@@ -49,7 +49,7 @@ Uji tolak di Postgres (`supabase/tests/rls.test.ts`, cuplikan):
 ✓ keluar ke pihak terkait butuh persetujuan Pemilik > sel keluar ke pihak terkait tanpa persetujuan ditolak
 ✓ keluar ke pihak terkait butuh persetujuan Pemilik > sesudah disetujui: boleh sampai kuota; melebihi kuota (rencana + aktual) ditolak (#1)
 ✓ perbaikan P3 (jalan lewat) > #9 mutasi tidak bisa diberi label Dana Pusat tanpa pencairan yang sudah keluar
-Tests  66 passed (66)
+Tests  67 passed (67)
 ```
 
 Uji layar ikut menguji tolakan lewat antarmuka: keuangan WINATA membuka GJP → 404, keuangan GJP tanpa tombol Setujui, keluar ke pihak terkait dari grid ditolak, catat keluar tanpa bukti ditolak, lepas cadangan dengan alasan pendek ditolak.
@@ -76,4 +76,12 @@ Uji layar ikut menguji tolakan lewat antarmuka: keuangan WINATA membuka GJP → 
 
 ## P5 — tinjauan seluruh diff
 
-Lihat `docs/NASIHAT.md` bagian P5.
+Penasihat Fable tidak menemukan jalan lewat untuk uang tanpa persetujuan Dika, kebocoran antar-PT, atau angka asli. Ada tiga temuan `wajib` tentang angka kas yang salah padahal uji lulus. Ketiganya sudah ditutup, masing-masing dengan uji yang **gagal sebelum perbaikan** dan lulus sesudahnya:
+
+| Temuan | Sebelum | Sesudah |
+| --- | --- | --- |
+| #1 pencairan keluar 9 Des, sudah ada di jangkar 13 Des, mutasi belum berlabel | saldo W1 1.400 | **1.000** |
+| #2 Senin berikutnya tanpa Gulir (data demo, GJP) | saldo ±64 jt terlalu bagus, tanpa peringatan | **sama persis dengan sesudah Gulir** + peringatan |
+| #3 pinjaman 1.000, terima 400, jadwal ulang 600 | sisa rencana 1.200 | **600** |
+
+Disposisi semua 17 temuan, termasuk yang belum dikerjakan sebelum produksi, ada di `docs/NASIHAT.md` bagian P5.

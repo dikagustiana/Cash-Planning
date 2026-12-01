@@ -321,6 +321,46 @@ describe('perbaikan P2 (Dana Pusat lintas minggu, lewat jadwal, kembali diterima
     expect(k.selisihDanaPusat).toEqual([0, 0, 0]);
   });
 
+  it('P5 #1 pencairan keluar sebelum W1 yang sudah tercakup saldo jangkar tidak dihitung lagi (mutasi belum dikategorikan)', () => {
+    // jangkar 13 Des = 1.000 dan SUDAH memuat dana 400 yang keluar 9 Des; mutasinya tidak berlabel Dana Pusat
+    const h = hitungKasPT(dasar({
+      w1: W2, hariIni: '2026-12-14', baris: [terima, dana],
+      saldo: [{ rekeningId: 'r1', tanggal: '2026-12-13', saldo: 1_000, status: 'rekening_koran' }],
+      pencairan: [{ id: 'c1', ptId: 'AAA', jumlah: 400, minggu: W1, status: 'diterima_pt', tanggalKeluar: '2026-12-09' }],
+      mutasi: [{ rekeningId: 'r1', barisId: null, tanggal: '2026-12-09', jumlah: 400 }],
+    }));
+    // tangan: saldo W1(=14 Des) = jangkar 1.000 (mutasi 9 Des sebelum jangkar -> tidak digulir); tanpa rencana dana -> 1.000 di tiga lintasan
+    expect(h.mingguan[0]!.saldoAkhir).toEqual({ dasar: 1_000, pesimis: 1_000, optimis: 1_000 });
+    expect(h.peringatan.join(' ')).not.toContain('belum terjadi');
+  });
+
+  it('P5 #1 pencairan keluar sesudah jangkar terakhir (data bank belum mencakup) tetap direncanakan di minggu terbuka pertama', () => {
+    // jangkar basi 1 Des = 1.000, dana 400 keluar 9 Des, tidak ada mutasi sesudah jangkar -> belum tercermin
+    const h = hitungKasPT(dasar({
+      w1: W2, hariIni: '2026-12-14', baris: [terima, dana],
+      saldo: [{ rekeningId: 'r1', tanggal: '2026-12-01', saldo: 1_000, status: 'rekening_koran' }],
+      pencairan: [{ id: 'c1', ptId: 'AAA', jumlah: 400, minggu: W1, status: 'diterima_pt', tanggalKeluar: '2026-12-09' }],
+    }));
+    // tangan: 1.000 + 400 (digeser ke W1) = 1.400
+    expect(h.mingguan[0]!.saldoAkhir.dasar).toBe(1_400);
+    expect(h.peringatan.join(' ')).toContain('digeser ke W1');
+  });
+
+  it('P5 #1 tercakup + mutasi berlabel sebelum W1: label dinetralkan ke pencairan itu, tidak mengurangi pencairan lain', () => {
+    // dana 400 keluar 9 Des (tercakup jangkar 13 Des, label Dana Pusat), pencairan kedua 300 disetujui untuk W2(=21 Des)
+    const h = hitungKasPT(dasar({
+      w1: W2, hariIni: '2026-12-14', baris: [terima, dana],
+      saldo: [{ rekeningId: 'r1', tanggal: '2026-12-13', saldo: 1_000, status: 'rekening_koran' }],
+      pencairan: [
+        { id: 'c1', ptId: 'AAA', jumlah: 400, minggu: W1, status: 'diterima_pt', tanggalKeluar: '2026-12-09' },
+        { id: 'c2', ptId: 'AAA', jumlah: 300, minggu: '2026-12-21', status: 'disetujui' },
+      ],
+      mutasi: [{ rekeningId: 'r1', barisId: 'b-dana', tanggal: '2026-12-09', jumlah: 400 }],
+    }));
+    // tangan: W1 1.000; W2 1.000 + 300 = 1.300 (label 400 habis untuk c1, bukan menetralkan c2)
+    expect(h.mingguan.map((m) => m.saldoAkhir.dasar)).toEqual([1_000, 1_300, 1_300]);
+  });
+
   it('#2 aktual pencairan di minggu lain menetralkan rencana (tidak dihitung dua kali)', () => {
     const h = hitungKasPT(dasar({
       hariIni: '2026-12-09', baris: [terima, dana],
