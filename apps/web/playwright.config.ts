@@ -7,8 +7,8 @@ export default defineConfig({
   workers: 1,
   retries: process.env.CI ? 1 : 0,
   reporter: [['list']],
-  use: { baseURL: 'http://localhost:3100', viewport: { width: 1440, height: 900 } },
-  webServer: {
+  use: { baseURL: process.env.KAS_BASE || 'http://localhost:3100', viewport: { width: 1440, height: 900 } },
+  webServer: process.env.KAS_BASE ? undefined : {
     command: 'pnpm build && pnpm exec next start -p 3100',
     url: 'http://localhost:3100/masuk',
     timeout: 240_000,

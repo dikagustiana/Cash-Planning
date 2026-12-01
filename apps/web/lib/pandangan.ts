@@ -5,7 +5,7 @@
 import type { IsiData, Kategori, PT, VersiRencana } from '@kas/data';
 import {
   hitungKasPT, hitungPusat, konsolidasi, putusanPT, periksaGerbang, dscr, injeksiMinimum, airTerjun,
-  skorAkurasi, skorPer, polaMeleset, bangkitkanPekerjaan, seninDari, tambahHari, keHari, daftarMinggu,
+  skorPer, polaMeleset, bangkitkanPekerjaan, seninDari, tambahHari, keHari, daftarMinggu,
   type Baris, type DataGerbang, type HasilGerbang, type HasilKasPT, type HasilPusat, type HasilKonsolidasi,
   type HasilDSCR, type PasanganAkurasi, type PolaMeleset, type Pekerjaan, type Skor, type HasilAirTerjun,
   type Mutasi, type SelRencana, type Pencairan, type Kembali, type PotretPT, type Tanggal, type Rupiah,

@@ -3,8 +3,8 @@ import { labelTanggal, rpRingkas } from '@kas/engine';
 export interface TitikSaldo { minggu: string; dasar: number; pesimis: number; optimis: number }
 
 /** Grafik saldo 13 minggu: pita pesimis–optimis, garis dasar, garis minimum. SVG murni, tema dari token. */
-export function GrafikSaldo({ titik, minimum, tinggi = 140, label = 'saldo' }: { titik: TitikSaldo[]; minimum: number; tinggi?: number; label?: string }) {
-  const L = 640, P = { kiri: 56, kanan: 8, atas: 8, bawah: 20 };
+export function GrafikSaldo({ titik, minimum, tinggi = 140, label = 'saldo', lebar = 640 }: { titik: TitikSaldo[]; minimum: number; tinggi?: number; label?: string; lebar?: number }) {
+  const L = lebar, P = { kiri: 56, kanan: 8, atas: 8, bawah: 20 };
   const nilai = titik.flatMap((t) => [t.pesimis, t.optimis, t.dasar]).concat(minimum, 0);
   let lo = Math.min(...nilai), hi = Math.max(...nilai);
   if (hi === lo) { hi += 1; lo -= 1; }
