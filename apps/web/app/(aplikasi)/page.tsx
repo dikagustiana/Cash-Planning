@@ -35,12 +35,12 @@ export default async function Menara() {
         {grup && <span className="ml-auto"><SinkronPekerjaan /></span>}
       </div>
 
-      <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))' }}>
+      <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))' }}>
         {p.pt.map((x) => {
           const basi = x.kas.saldoAwalRinci.filter((r) => r.basi);
           return (
-            <Link key={x.pt.id} href={`/pt/${x.pt.id}`} className="panel p-3 flex flex-col gap-2" style={{ color: 'inherit', textDecoration: 'none' }} data-testid={`kartu-${x.pt.id}`}>
-              <div className="flex items-center gap-2">
+            <Link key={x.pt.id} href={`/pt/${x.pt.id}`} className="panel p-3 flex flex-col gap-2 min-w-0" style={{ color: 'inherit', textDecoration: 'none' }} data-testid={`kartu-${x.pt.id}`}>
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-bold text-sm">{x.pt.nama}</h2>
                 <LencanaWarna warna={x.kas.warna} />
                 {basi.length > 0 && <Lencana nada="kuning">saldo basi {basi.length}/{x.kas.saldoAwalRinci.length}</Lencana>}
@@ -64,7 +64,7 @@ export default async function Menara() {
         })}
       </div>
 
-      <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))' }}>
+      <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(420px, 100%), 1fr))' }}>
         <Bagian judul="Dana Pusat — berapa dicairkan minggu ini, ke mana" kanan={<Link href="/dana-pusat" className="tombol">Buka Dana Pusat</Link>}>
           {p.pusat && (
             <div className="flex flex-wrap gap-4 text-xs mb-2" data-testid="ringkas-pusat">
