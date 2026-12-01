@@ -12,4 +12,6 @@ Diperbarui mandor (Opus) tiap gelombang.
 7. Repo: pekerjaan dibangun di `dikagustiana/Cash-Planning` (bukan `kas-grup` — repo itu tidak tersedia di sesi). Pindahkan bila perlu.
 
 ## Keadaan
-Lihat `docs/HASIL.md` untuk bukti uji dan `docs/RANCANGAN-LEBIH.md` tabel penutup.
+Semua gelombang 1–4 dan penutup selesai: mesin 154, RLS 66 (Postgres sungguhan), data 40, web 39, uji layar 44 lulus; CI GitHub hijau. Tangkapan 1440/390 terang/gelap di `docs/layar/`. Bukti di `docs/HASIL.md`, tabel penutup di `docs/RANCANGAN-LEBIH.md`, nasihat P1–P5 di `docs/NASIHAT.md`.
+
+Cabang: pekerjaan awal di `claude/compassionate-cannon-65ptag` (PR #1); penutup dilanjutkan di `claude/gallant-goldberg-avyxq5` setelah sesi pertama terputus, berbasis commit terakhir cabang itu.
