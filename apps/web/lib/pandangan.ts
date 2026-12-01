@@ -45,14 +45,17 @@ export interface Pandangan {
 
 export function bacaW1(isi: IsiData, hariIni: Tanggal): Tanggal {
   const p = isi.pengaturan.find((x) => x.kunci === 'w1' && x.ptId === null);
-  const w = typeof p?.nilai === 'string' ? p.nilai : seninDari(hariIni);
-  return seninDari(w);
+  // W1 tidak pernah lebih awal dari Senin minggu ini: jendela 13 minggu ikut bergulir dengan waktu (P2 #9).
+  const kini = seninDari(hariIni);
+  const w = typeof p?.nilai === 'string' ? seninDari(p.nilai) : kini;
+  return w > kini ? w : kini;
 }
 
 export function barisDariKategori(isi: IsiData, ptId: string): Baris[] {
   const lawan = new Map(isi.lawan.map((l) => [l.id, l]));
   return isi.kategori
-    .filter((k) => k.ptId === ptId && k.aktif)
+    // kategori nonaktif tetap ikut bila masih punya sel atau mutasi (P2 #12)
+    .filter((k) => k.ptId === ptId && (k.aktif || isi.sel.some((s) => s.kategoriId === k.id) || isi.mutasi.some((m) => m.kategoriId === k.id)))
     .sort((a, b) => a.urutan - b.urutan || a.kode.localeCompare(b.kode))
     .map((k) => {
       const l = k.lawanId ? lawan.get(k.lawanId) : undefined;
@@ -76,11 +79,11 @@ export function selKeEngine(isi: IsiData, versiId: string): SelRencana[] {
 }
 
 export function pencairanKeEngine(isi: IsiData): Pencairan[] {
-  return isi.pencairan.map((c) => ({ id: c.id, ptId: c.ptId, jumlah: c.jumlah, minggu: c.minggu, status: c.status, bentuk: c.bentuk, bungaBps: c.bungaBps, jatuhTempo: c.jatuhTempo }));
+  return isi.pencairan.map((c) => ({ id: c.id, ptId: c.ptId, jumlah: c.jumlah, minggu: c.minggu, status: c.status, bentuk: c.bentuk, bungaBps: c.bungaBps, jatuhTempo: c.jatuhTempo, tanggalKeluar: c.tanggalKeluar }));
 }
 
 export function kembaliKeEngine(isi: IsiData): Kembali[] {
-  return isi.kembali.map((k) => ({ pencairanId: k.pencairanId, ptId: k.ptId, tanggal: k.tanggal, pokok: k.pokok, bunga: k.bunga, status: k.status }));
+  return isi.kembali.map((k) => ({ pencairanId: k.pencairanId, ptId: k.ptId, tanggal: k.tanggal, pokok: k.pokok, bunga: k.bunga, status: k.status, pokokDiterima: k.pokokDiterima, bungaDiterima: k.bungaDiterima, tanggalDiterima: k.tanggalDiterima }));
 }
 
 /** Nama-nama pihak terkait / PT grup yang dikenal (untuk deteksi keluar di keterangan bank). */
@@ -175,7 +178,8 @@ export function bangunPandangan(isi: IsiData, hariIni: Tanggal, opsi: { injeksiL
   for (const pt of pts) {
     const versi = isi.versi.find((v) => v.ptId === pt.id && v.status === 'aktif') ?? null;
     const baris = barisDariKategori(isi, pt.id);
-    const saldo = isi.saldoAwal.filter((s) => s.ptId === pt.id).map((s) => {
+    const rekAktif = new Set(isi.rekening.filter((r) => r.ptId === pt.id && r.aktif).map((r) => r.id));
+    const saldo = isi.saldoAwal.filter((s) => s.ptId === pt.id && rekAktif.has(s.rekeningId)).map((s) => {
       const r = isi.rekening.find((x) => x.id === s.rekeningId);
       return { rekeningId: s.rekeningId, nama: r?.namaTampil, bank: r?.bank, tanggal: s.tanggal, saldo: s.saldo, status: s.status };
     });
@@ -206,7 +210,9 @@ export function bangunPandangan(isi: IsiData, hariIni: Tanggal, opsi: { injeksiL
     const tanpaIzin = keluarTerkaitTanpaIzin(isi, pt.id);
     if (tanpaIzin.length) temuan.unshift(`${tanpaIzin.length} keluar ke pihak terkait tanpa persetujuan Pemilik`);
     if (d.langgar) temuan.push(`DSCR di bawah covenant ${(covenantX100! / 100).toFixed(2)}x`);
-    hasil.push({ pt: { ...pt, saldoMinimum: saldoMin }, versi, baris, kategori: isi.kategori.filter((k) => k.ptId === pt.id), kas, kasDenganUsulan, putusan: putusanPT(kas, pt.nama), gerbang, dscr: d, covenantX100, injeksiDasar, injeksiPesimis, airTerjun: at, usulanPending, mutasiBelumCocok: belum, temuan });
+    if (!versi) temuan.unshift('belum ada versi rencana aktif');
+    const putusan = versi ? putusanPT(kas, pt.nama) : `${pt.nama}: belum ada rencana aktif — angka hanya dari saldo dan aktual.`;
+    hasil.push({ pt: { ...pt, saldoMinimum: saldoMin }, versi, baris, kategori: isi.kategori.filter((k) => k.ptId === pt.id), kas, kasDenganUsulan, putusan, gerbang, dscr: d, covenantX100, injeksiDasar, injeksiPesimis, airTerjun: at, usulanPending, mutasiBelumCocok: belum, temuan });
     pasangan.push(...pasanganAkurasi(isi, pt.id, baris));
   }
 
@@ -235,19 +241,34 @@ export function bangunPandangan(isi: IsiData, hariIni: Tanggal, opsi: { injeksiL
         const rk = s.filter((x) => x.status === 'rekening_koran' && x.imporId).at(-1);
         return { id: r.id, nama: r.namaTampil, bank: r.bank, tanggalRekeningKoran: rk?.tanggal ?? null, saldo: s.at(-1)?.saldo ?? 0 };
       }),
-      aging: { tanggal: tglAging, baris: agingPT.filter((a) => a.tanggalLaporan === tglAging).map((a) => ({ namaCustomer: a.namaCustomer, h1_30: a.h1_30, h31_60: a.h31_60, h61_90: a.h61_90, h90Lebih: a.h90Lebih, umurTertua: a.umurTertua })) },
+      aging: { tanggal: tglAging, baris: gabungAging(agingPT.filter((a) => a.tanggalLaporan === tglAging)) },
       ambangAgingHari: typeof ambang === 'number' ? ambang : 21,
       pakaiAging: isi.gerbang.some((g) => g.ptId === id && g.kode === 'g4_aging_ar' && g.aktif) || agingPT.length > 0,
-      gerbang: h.gerbang, usulanPending: h.usulanPending,
-      fasilitas: isi.fasilitas.filter((f) => f.ptId === id && f.jenis !== 'dana_pusat').map((f) => ({ id: f.id, nama: f.nama, saldo: f.saldo, adaJadwal: isi.jadwalFasilitas.some((j) => j.fasilitasId === f.id && j.pokok > 0) })),
+      gerbang: h.gerbang,
+      // hanya usulan yang tiba paling lambat di minggu merah pertama yang dihitung menutup (P4 #3)
+      usulanPending: h.kas.mingguMerahPertama === null ? h.usulanPending
+        : isi.pencairan.filter((c) => c.ptId === id && c.status === 'diusulkan' && c.minggu <= h.kas.minggu[h.kas.mingguMerahPertama!]!).reduce((t, c) => t + c.jumlah, 0),
+      fasilitas: isi.fasilitas.filter((f) => f.ptId === id && f.jenis !== 'dana_pusat').map((f) => {
+        // jadwal dianggap ada bila ada baris pokok/bunga ke depan (P4 #4, #9)
+        const adaJadwal = isi.jadwalFasilitas.some((j) => j.fasilitasId === f.id && j.tanggal >= hariIni && (j.pokok > 0 || j.bunga > 0));
+        // rupiah dibuka = rencana C di baris cicilan fasilitas ini; bila belum ada baris, perkiraan bunga 13 minggu (P4 #8)
+        const barisF = new Set(h.baris.filter((b) => b.fasilitasId === f.id).map((b) => b.id));
+        const nilaiC = h.kas.baris.filter((b) => barisF.has(b.baris.id)).reduce((t, b) => t + b.sel.reduce((u, c) => u + (c.keyakinan === 'C' ? c.nilai : 0), 0), 0);
+        const rupiah = nilaiC > 0 ? nilaiC : Math.round((f.saldo * f.bungaBps * 91) / 3_650_000);
+        return { id: f.id, nama: f.nama, saldo: f.saldo, adaJadwal, rupiahDibuka: rupiah };
+      }),
+      mingguTerkunciTanpaAktual: isi.kunciMinggu.filter((k) => k.ptId === id && k.minggu >= tambahHari(seninDari(hariIni), -28)
+        && !isi.mutasi.some((m) => m.ptId === id && m.tanggal >= k.minggu && m.tanggal <= tambahHari(k.minggu, 6))).map((k) => k.minggu),
       mutasiBelumCocok: { jumlah: h.mutasiBelumCocok, nilai: isi.mutasi.filter((m) => m.ptId === id && !m.kategoriId).reduce((s, m) => s + Math.abs(m.jumlah), 0) },
       keluarTerkaitTanpaIzin: keluarTerkaitTanpaIzin(isi, id).map((m) => ({ id: m.id, tanggal: m.tanggal, jumlah: m.jumlah, keterangan: m.keterangan })),
       selPersetujuanDicabut: [...perBaris].map(([barisId, nilai]) => ({ barisId, barisNama: h.baris.find((b) => b.id === barisId)?.nama ?? barisId, nilai })),
-      pencairanTanpaPerjanjian: isi.pencairan.filter((c) => c.ptId === id && (c.status === 'dicatat_keluar' || c.status === 'diterima_pt') && !c.buktiPerjanjian && c.bentuk !== 'setoran_modal').map((c) => ({ id: c.id, jumlah: c.jumlah, minggu: c.minggu })),
+      pencairanTanpaPerjanjian: isi.pencairan.filter((c) => c.ptId === id && (c.status === 'dicatat_keluar' || c.status === 'diterima_pt') && !c.buktiPerjanjian).map((c) => ({ id: c.id, jumlah: c.jumlah, minggu: c.minggu })),
     };
   });
   const ic = pasanganIc(isi);
-  const pekerjaanBaru = bangkitkanPekerjaan({ hariIni, pt: potret, ic });
+  // pekerjaan yang dibatalkan grup dalam 30 hari tidak dibangkitkan lagi (P4 #10)
+  const batal = new Set(isi.pekerjaan.filter((k) => k.status === 'batal' && k.ditutup && k.ditutup.slice(0, 10) >= tambahHari(hariIni, -30)).map((k) => `${k.ptId ?? 'GRUP'}|${k.kunci}`));
+  const pekerjaanBaru = bangkitkanPekerjaan({ hariIni, pt: potret, ic }).filter((k) => !batal.has(`${k.ptId ?? 'GRUP'}|${k.kunci}`));
 
   const minggLalu = tambahHari(seninDari(hariIni), -7);
   const akurasi = {
@@ -267,6 +288,18 @@ export function bangunPandangan(isi: IsiData, hariIni: Tanggal, opsi: { injeksiL
   };
 }
 
+/** Aging dijumlah per customer (beberapa baris faktur satu customer -> satu baris) (P4 #2). */
+function gabungAging(rows: IsiData['aging']) {
+  const m = new Map<string, { namaCustomer: string; h1_30: number; h31_60: number; h61_90: number; h90Lebih: number; umurTertua: number }>();
+  for (const a of rows) {
+    const k = a.namaCustomer.trim().toLowerCase();
+    const x = m.get(k) ?? { namaCustomer: a.namaCustomer.trim(), h1_30: 0, h31_60: 0, h61_90: 0, h90Lebih: 0, umurTertua: 0 };
+    x.h1_30 += a.h1_30; x.h31_60 += a.h31_60; x.h61_90 += a.h61_90; x.h90Lebih += a.h90Lebih; x.umurTertua = Math.max(x.umurTertua, a.umurTertua);
+    m.set(k, x);
+  }
+  return [...m.values()];
+}
+
 /** Pasangan saldo antarperusahaan dua sisi (hanya PT grup yang terlihat pengguna). */
 export function pasanganIc(isi: IsiData) {
   const lawan = new Map(isi.lawan.map((l) => [l.id, l]));
@@ -278,7 +311,7 @@ export function pasanganIc(isi: IsiData) {
     const lama = terbaru.get(k);
     if (!lama || s.tanggal > lama.tanggal) terbaru.set(k, { saldo: s.saldo, tanggal: s.tanggal });
   }
-  const out: { ptA: string; ptB: string; namaA: string; namaB: string; saldoA: number; saldoB: number }[] = [];
+  const out: { ptA: string; ptB: string; namaA: string; namaB: string; saldoA: number; saldoB: number; satuSisi?: boolean }[] = [];
   const nama = (id: string) => isi.pt.find((p) => p.id === id)?.nama ?? id;
   const sudah = new Set<string>();
   for (const [k, v] of terbaru) {
@@ -287,7 +320,11 @@ export function pasanganIc(isi: IsiData) {
     if (sudah.has(pasang)) continue;
     sudah.add(pasang);
     const sisiB = terbaru.get(`${b}>${a}`);
-    if (!sisiB) continue; // sisi lain tidak terlihat (hak akses) atau belum dicatat
+    if (!sisiB) {
+      // sisi lain belum dicatat: hanya dilaporkan bila kedua PT terlihat (bukan karena hak akses) (P4 #1)
+      if (isi.pt.some((p) => p.id === b) && isi.pt.some((p) => p.id === a)) out.push({ ptA: a, ptB: b, namaA: nama(a), namaB: nama(b), saldoA: v.saldo, saldoB: 0, satuSisi: true });
+      continue;
+    }
     out.push({ ptA: a, ptB: b, namaA: nama(a), namaB: nama(b), saldoA: v.saldo, saldoB: sisiB.saldo });
   }
   return out;

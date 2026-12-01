@@ -13,6 +13,6 @@ export default defineConfig({
     url: 'http://localhost:3100/masuk',
     timeout: 240_000,
     reuseExistingServer: !process.env.CI,
-    env: { KAS_MODE: 'demo', NEXT_PUBLIC_SUPABASE_URL: '', NEXT_PUBLIC_SUPABASE_ANON_KEY: '' },
+    env: { KAS_MODE: 'demo', KAS_UJI: '1', NEXT_PUBLIC_SUPABASE_URL: '', NEXT_PUBLIC_SUPABASE_ANON_KEY: '' },
   },
 });

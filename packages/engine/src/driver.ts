@@ -37,7 +37,10 @@ export type KodeDriver = keyof typeof KODE_DRIVER;
 class Ember {
   readonly v: number[];
   constructor(private n: number) { this.v = new Array(n * 7).fill(0); }
-  tambah(hari: number, x: number) { if (hari >= 0 && hari < this.v.length) this.v[hari]! += x; }
+  tambah(hari: number, x: number) {
+    if (!Number.isInteger(hari)) throw new RangeError(`indeks hari harus bilangan bulat: ${hari}`);
+    if (hari >= 0 && hari < this.v.length) this.v[hari]! += x;
+  }
   mingguan(): number[] { return Array.from({ length: this.n }, (_, i) => this.v.slice(i * 7, i * 7 + 7).reduce((a, b) => a + b, 0)); }
   mingguanBulat(): Rupiah[] { return this.mingguan().map(bulatkan); }
 }
@@ -49,7 +52,12 @@ function hariKerja(t: Tanggal, perMinggu: number): boolean {
 }
 
 function cek(nama: string, x: number, min = 0, maks = Number.MAX_SAFE_INTEGER) {
-  if (!Number.isFinite(x) || x < min || x > maks) throw new RangeError(`parameter ${nama} tidak sah: ${x}`);
+  if (typeof x !== 'number' || !Number.isFinite(x) || x < min || x > maks) throw new RangeError(`parameter ${nama} tidak sah: ${x}`);
+}
+/** Parameter jumlah hari/minggu harus bilangan bulat (P2 #4: termin pecahan menghilangkan uang). */
+function cekHari(nama: string, x: number, min = 0, maks = 120) {
+  cek(nama, x, min, maks);
+  if (!Number.isInteger(x)) throw new RangeError(`parameter ${nama} harus bilangan bulat hari: ${x}`);
 }
 
 // ---------------- GJP ----------------
@@ -69,8 +77,8 @@ export interface ParamGJP {
 
 export function driverGJP(w1: Tanggal, p: ParamGJP, n = 13): HasilDriver {
   cek('tripPerHari', p.tripPerHari, 0, 100); cek('kgPerTrip', p.kgPerTrip, 0); cek('susutPersen', p.susutPersen, 0, 100);
-  cek('hargaBeli', p.hargaBeli, 0); cek('hargaJual', p.hargaJual, 0); cek('terminCustomerHari', p.terminCustomerHari, 0, 120);
-  cek('terminPeternakHari', p.terminPeternakHari, 0, 120); cek('hariKerjaPerMinggu', p.hariKerjaPerMinggu, 1, 7);
+  cek('hargaBeli', p.hargaBeli, 0); cek('hargaJual', p.hargaJual, 0); cekHari('terminCustomerHari', p.terminCustomerHari);
+  cekHari('terminPeternakHari', p.terminPeternakHari); cekHari('hariKerjaPerMinggu', p.hariKerjaPerMinggu, 1, 7);
   const terima = new Ember(n), beli = new Ember(n), jalan = new Ember(n);
   const H = n * 7;
   let labaKotor = 0, hariOps = 0;
@@ -131,8 +139,9 @@ export interface ParamWinata {
 
 export function driverWinata(w1: Tanggal, p: ParamWinata, n = 13): HasilDriver {
   cek('populasi', p.populasi, 0, 10_000_000); cek('hdpPersen', p.hdpPersen, 0, 100); cek('gramPerButir', p.gramPerButir, 0, 200);
-  cek('porsiTunaiPersen', p.porsiTunaiPersen, 0, 100); cek('terminKreditHari', p.terminKreditHari, 0, 120);
-  cek('pakanGramPerEkorHari', p.pakanGramPerEkorHari, 0, 500); cek('terminPakanHari', p.terminPakanHari, 0, 120);
+  cek('porsiTunaiPersen', p.porsiTunaiPersen, 0, 100); cekHari('terminKreditHari', p.terminKreditHari);
+  cek('pakanGramPerEkorHari', p.pakanGramPerEkorHari, 0, 500); cekHari('terminPakanHari', p.terminPakanHari);
+  for (const a of p.afkir ?? []) { cekHari('afkir.mingguKe', a.mingguKe, 1, n); cek('afkir.ekor', a.ekor, 0); }
   const terima = new Ember(n), pakan = new Ember(n);
   const afkir = new Array<number>(n).fill(0);
   const H = n * 7;
@@ -198,8 +207,9 @@ export interface ParamGastron {
 }
 
 export function driverGastron(w1: Tanggal, p: ParamGastron, n = 13): HasilDriver {
-  cek('kursX100', p.kursX100, 1); cek('mmbtuPerSm3', p.mmbtuPerSm3, 0, 1); cek('terminHari', p.terminHari, 0, 120);
-  cek('keterlambatanTagihHari', p.keterlambatanTagihHari, 0, 120); cek('bayarDimukaHari', p.bayarDimukaHari, 0, 60);
+  cek('kursX100', p.kursX100, 1); cek('mmbtuPerSm3', p.mmbtuPerSm3, 0, 1); cekHari('terminHari', p.terminHari);
+  cekHari('keterlambatanTagihHari', p.keterlambatanTagihHari); cekHari('bayarDimukaHari', p.bayarDimukaHari, 0, 60);
+  for (const c of p.customer) { cek('sm3PerBulan', c.sm3PerBulan, 0); if (c.mulaiMingguKe !== undefined) cekHari('mulaiMingguKe', c.mulaiMingguKe, 1, n); if (c.rampMinggu !== undefined) cekHari('rampMinggu', c.rampMinggu, 0, n); }
   const H = n * 7;
   const usdTerima = new Ember(n); // dalam sen USD
   const beli = new Ember(n), jalan = new Ember(n);

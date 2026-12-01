@@ -465,6 +465,8 @@ describe('minggu terkunci, versi arsip, gulir', () => {
         const w13 = tambah(SENIN, 84);
         const s = await q(`select nilai from sel where versi_id = $1 and minggu = $2`, [h.versi_baru, w13]);
         expect(s.rows[0].nilai).toBe('10'); // 40 / 4 = 10
+        // sisa minggu yang dikunci (rencana 25 di w0+63? tidak ada) -> tidak ada yang dibawa
+        expect(h.dibawa).toBe(0);
         await expect(q(`update sel set nilai = 1 where versi_id = $1`, [v])).rejects.toThrow(/diarsip/);
       }).catch((e) => { if (!/diarsip/.test(String(e))) throw e; });
       expect(await ditolak(U.keuGJP, `select gulir_rencana('UJI', $1)`, [tambah(SENIN, 7)])).toMatch(/belum dimulai|satu minggu/);
@@ -474,11 +476,91 @@ describe('minggu terkunci, versi arsip, gulir', () => {
   });
 });
 
+describe('gulir membawa sisa minggu yang dikunci (P2 #7)', () => {
+  it('rencana 500 minggu lalu, aktual 200 -> W1 baru ditambah 300 (keyakinan C)', async () => {
+    await admin(`insert into pt (id, nama) values ('UJIB','Uji B REKAAN')`);
+    await admin(`insert into anggota_pt values ($1, 'UJIB')`, [U.keuGJP]);
+    const k = (await admin(`insert into kategori (pt_id, kode, nama, arah, kelompok) values ('UJIB','PEMASOK','Pemasok','keluar','pembelian_utama') returning id`)).rows[0].id;
+    const r = (await admin(`insert into rekening (pt_id, bank, nama_tampil) values ('UJIB','BCA','Op') returning id`)).rows[0].id;
+    const w0 = tambah(SENIN, -7);
+    const v = (await admin(`insert into versi_rencana (pt_id, w1) values ('UJIB', $1) returning id`, [w0])).rows[0].id;
+    await admin(`insert into sel (versi_id, pt_id, kategori_id, minggu, nilai, keyakinan, asal) values ($1,'UJIB',$2,$3,500,'A','kontrak'), ($1,'UJIB',$2,$4,100,'A','kontrak')`, [v, k, w0, SENIN]);
+    await admin(`insert into mutasi (pt_id, rekening_id, tanggal, keterangan, jumlah, sidik, kategori_id) values ('UJIB',$1,$2,'BAYAR PEMASOK REKAAN',-200,'s-ujib',$3)`, [r, tambah(w0, 2), k]);
+    const h = await sebagai(U.keuGJP, async (q) => {
+      const g = (await q(`select gulir_rencana('UJIB', $1) h`, [SENIN])).rows[0].h;
+      const s = await q(`select nilai, keyakinan, asal from sel where versi_id = $1 and minggu = $2`, [g.versi_baru, SENIN]);
+      return { g, s: s.rows[0] };
+    });
+    // W1 baru: 100 (disalin) + sisa 500 - 200 = 300 -> 400, keyakinan C, asal tetap kontrak (baris sudah ada)
+    expect(h.g.dibawa).toBe(1);
+    expect(h.s.nilai).toBe('400');
+    expect(h.s.keyakinan).toBe('C');
+  });
+});
+
+describe('perbaikan P3 (jalan lewat)', () => {
+  it('#2 keuangan PT tidak bisa mengarsipkan versi aktif atau mengaktifkan draf', async () => {
+    expect(await ditolak(U.keuGJP, `update versi_rencana set status = 'arsip' where id = $1`, [ID.versiGJP])).toMatch(/hanya diubah Pemilik/);
+  });
+  it('#3 IP Pemilik tidak tersimpan di persetujuan_terkait/audit yang dibaca PT; tersimpan di tabel rahasia', async () => {
+    const c = await pool.connect();
+    let id = '';
+    try {
+      await c.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify({ sub: U.pemilik })]);
+      await c.query('set role authenticated');
+      id = (await c.query(`select ajukan_keluar_terkait('GJP', $1, 10, $2, $3, 'uji IP REKAAN') id`, [ID.terkait, SENIN, tambah(SENIN, 6)])).rows[0].id;
+      await c.query(`select putuskan_keluar_terkait($1, false, null, '{"ip":"198.51.100.7"}')`, [id]);
+    } finally { await c.query('reset role'); c.release(); }
+    const r = await sebagai(U.keuGJP, async (q) => JSON.stringify([
+      (await q(`select * from persetujuan_terkait where id = $1`, [id])).rows,
+      (await q(`select * from audit_log where tabel = 'persetujuan_terkait'`)).rows,
+      (await q(`select * from persetujuan_rahasia`)).rows,
+    ]));
+    expect(r).not.toContain('198.51.100.7');
+    const g = await sebagai(U.pemilik, (q) => q(`select dari_mana from persetujuan_rahasia where persetujuan_id = $1`, [id]));
+    expect(JSON.stringify(g.rows)).toContain('198.51.100.7');
+  });
+  it('#4 impor rekening koran tanpa berkas & saldo rekening koran tanpa impor ditolak', async () => {
+    expect(await ditolak(U.keuGJP, `insert into impor (pt_id, jenis, bank, nama_berkas) values ('GJP','rekening_koran','BCA','palsu.csv')`)).toMatch(/sudah diunggah/);
+    expect(await ditolak(U.keuGJP, `insert into impor (pt_id, jenis, bank, nama_berkas, storage_path) values ('GJP','rekening_koran','BCA','palsu.csv','GJP/tidak-ada.csv')`)).toMatch(/sudah diunggah/);
+    expect(await ditolak(U.keuGJP, `insert into saldo_awal (pt_id, rekening_id, tanggal, saldo, status) values ('GJP',$1,current_date,5,'rekening_koran')`, [ID.rekGJP])).toMatch(/hanya dari impor/);
+    await sebagai(U.keuGJP, async (q) => {
+      await q(`insert into storage.objects (bucket_id, name) values ('rekening-koran','GJP/2026/rk.csv')`);
+      const i = (await q(`insert into impor (pt_id, jenis, bank, nama_berkas, storage_path) values ('GJP','rekening_koran','BCA','rk.csv','GJP/2026/rk.csv') returning id`)).rows[0].id;
+      await q(`insert into saldo_awal (pt_id, rekening_id, tanggal, saldo, status, impor_id) values ('GJP',$1,current_date,5,'rekening_koran',$2)`, [ID.rekGJP, i]);
+      await q(`insert into saldo_awal (pt_id, rekening_id, tanggal, saldo, status) values ('GJP',$1,current_date - 3,5,'perkiraan')`, [ID.rekGJP]);
+    });
+  });
+  it('#9 mutasi tidak bisa diberi label Dana Pusat tanpa pencairan yang sudah keluar', async () => {
+    await admin(`insert into pt (id, nama) values ('UJIC','Uji C REKAAN') on conflict do nothing`);
+    await admin(`insert into anggota_pt values ($1, 'UJIC') on conflict do nothing`, [U.keuGJP]);
+    const k = (await admin(`insert into kategori (pt_id, kode, nama, arah, kelompok, lawan_id) values ('UJIC','DANA','Dana','masuk','dana_pusat_masuk',$1) returning id`, [ID.lawanPusat])).rows[0].id;
+    const r = (await admin(`insert into rekening (pt_id, bank, nama_tampil) values ('UJIC','BCA','Op') returning id`)).rows[0].id;
+    expect(await ditolak(U.keuGJP, `insert into mutasi (pt_id, rekening_id, tanggal, keterangan, jumlah, sidik, kategori_id) values ('UJIC',$1,current_date,'SETOR REKAAN',100,'s-ujic',$2)`, [r, k])).toMatch(/Dana Pusat masuk/);
+  });
+  it('#11 keuangan PT tidak bisa menempel fasilitas ke pencairan', async () => {
+    const c = (await admin(`select id from pencairan where pt_id = 'GJP' limit 1`)).rows[0]?.id;
+    if (!c) return;
+    expect(await ditolak(U.keuGJP, `insert into fasilitas (pt_id, jenis, nama, saldo, pencairan_id) values ('GJP','lainnya','tempel',1,$1)`, [c])).toMatch(/hanya diubah lewat fungsi/);
+  });
+  it('#10 anon tidak bisa mengeksekusi fungsi privat', async () => {
+    expect(await ditolak(null, `select privat.terpakai_persetujuan(gen_random_uuid())`, [], 'anon')).toMatch(/permission denied/);
+    expect(await ditolak(null, `select privat.hari_ini()`, [], 'anon')).toMatch(/permission denied/);
+  });
+});
+
 describe('pekerjaan', () => {
   it('selesai tanpa bukti ditolak; bukti harus di folder PT', async () => {
-    expect(await ditolak(U.keuGJP, `update pekerjaan set status = 'selesai' where kunci = 'k:gjp'`)).toMatch(/check/);
-    expect(await ditolak(U.keuGJP, `update pekerjaan set status = 'selesai', bukti_path = 'WINATA/x.pdf' where kunci = 'k:gjp'`)).toMatch(/bukti_awalan/);
-    await sebagai(U.keuGJP, (q) => q(`update pekerjaan set status = 'selesai', bukti_path = 'GJP/bukti.pdf' where kunci = 'k:gjp'`));
+    expect(await ditolak(U.keuGJP, `update pekerjaan set status = 'selesai' where kunci = 'k:gjp'`)).toMatch(/bukti wajib|check/);
+    expect(await ditolak(U.keuGJP, `update pekerjaan set status = 'selesai', bukti_path = 'WINATA/x.pdf' where kunci = 'k:gjp'`)).toMatch(/bukti_awalan|bukti wajib/);
+    // berkas fiktif ditolak (P4 #13); berkas yang benar-benar ada di bucket bukti diterima
+    expect(await ditolak(U.keuGJP, `update pekerjaan set status = 'selesai', bukti_path = 'GJP/fiktif.pdf' where kunci = 'k:gjp'`)).toMatch(/tidak ada di penyimpanan/);
+    await sebagai(U.keuGJP, (q) => q(`update pekerjaan set status = 'selesai', bukti_path = 'GJP/a.pdf' where kunci = 'k:gjp'`));
+  });
+  it('keuangan PT tidak bisa mengubah judul/rupiah/kunci pekerjaan (P4 #13)', async () => {
+    expect(await ditolak(U.keuGJP, `update pekerjaan set rupiah_dibuka = 1 where kunci = 'k:gjp'`)).toMatch(/hanya boleh mengubah status/);
+    expect(await ditolak(U.keuGJP, `update pekerjaan set judul = 'lain' where kunci = 'k:gjp'`)).toMatch(/hanya boleh mengubah status/);
+    await sebagai(U.keuGJP, (q) => q(`update pekerjaan set pic = 'Staf REKAAN', tenggat = current_date where kunci = 'k:gjp'`));
   });
   it('keuangan PT tidak bisa membatalkan pekerjaan atau menjalankan sinkron (#20)', async () => {
     expect(await ditolak(U.keuGJP, `update pekerjaan set status = 'batal' where kunci = 'k:gjp'`)).toMatch(/hanya pemilik\/kontroler/);
@@ -494,6 +576,15 @@ describe('pekerjaan', () => {
       expect(c).toEqual({ dibuat: 0, diperbarui: 0, ditutup: 1 });
       const n = await q(`select count(*)::int n from pekerjaan where kunci = 'saldo_basi:GJP:r1'`);
       expect(n.rows[0].n).toBe(1);
+      // kambuh: baris baru mewarisi PIC terakhir (P4 #10)
+      await q(`update pekerjaan set pic = 'PIC REKAAN' where kunci = 'saldo_basi:GJP:r1'`);
+      await q(`select sinkron_pekerjaan('GJP', '[{"kunci":"saldo_basi:GJP:r1","jenis":"saldo_basi","judul":"Kirim rekening koran","rupiah_dibuka":7}]'::jsonb)`);
+      const pic = await q(`select pic from pekerjaan where kunci = 'saldo_basi:GJP:r1' and status = 'terbuka'`);
+      expect(pic.rows[0].pic).toBe('PIC REKAAN');
+      // dibatalkan grup -> tidak dibangkitkan lagi dalam 30 hari
+      await q(`update pekerjaan set status = 'batal' where kunci = 'saldo_basi:GJP:r1' and status = 'terbuka'`);
+      const d = (await q(`select sinkron_pekerjaan('GJP', '[{"kunci":"saldo_basi:GJP:r1","jenis":"saldo_basi","judul":"Kirim rekening koran","rupiah_dibuka":7}]'::jsonb) h`)).rows[0].h;
+      expect(d.dibuat).toBe(0);
       // pekerjaan manual tidak pernah ditutup otomatis
       const m = await q(`select status from pekerjaan where kunci = 'k:gjp'`);
       expect(m.rows[0].status).not.toBe('ditutup_otomatis');

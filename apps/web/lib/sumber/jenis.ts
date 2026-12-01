@@ -66,7 +66,8 @@ export interface SumberData {
   simpanPengaturan(kunci: string, ptId: string | null, nilai: unknown): Promise<void>;
 
   // ---- aktual ----
-  imporRekeningKoran(ptId: string, rekeningId: string, hasil: HasilUrai, namaBerkas: string): Promise<{ imporId: string; baru: number; ganda: number; cocok: number }>;
+  /** storagePath = jalur berkas asli yang SUDAH diunggah lewat unggah('rekening-koran', ...) — wajib (gerbang g1). */
+  imporRekeningKoran(ptId: string, rekeningId: string, hasil: HasilUrai, namaBerkas: string, storagePath: string): Promise<{ imporId: string; baru: number; ganda: number; cocok: number }>;
   kategorikanMutasi(mutasiId: string, kategoriId: string | null, persetujuanId?: string | null): Promise<void>;
   imporAging(ptId: string, hasil: HasilAging, namaBerkas: string): Promise<{ baris: number }>;
 

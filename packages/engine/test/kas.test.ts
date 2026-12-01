@@ -299,3 +299,82 @@ describe('penolakan data rusak', () => {
     expect(h.mingguan.map((m) => m.saldoAkhir.dasar)).toEqual([1_000, 1_000, 990]);
   });
 });
+
+describe('perbaikan P2 (Dana Pusat lintas minggu, lewat jadwal, kembali diterima)', () => {
+  const dana: Baris = { id: 'b-dana', kode: 'DANA', nama: 'Masuk Dana Pusat', arah: 'masuk', kelompok: 'dana_pusat_masuk', prioritas: 0, lawanJenis: 'pusat' };
+  const kembaliB: Baris = { id: 'b-kembali', kode: 'KEMBALI', nama: 'Kembali ke Pusat', arah: 'keluar', kelompok: 'dana_pusat_kembali', prioritas: 95, lawanJenis: 'pusat' };
+
+  it('#1 pencairan disetujui yang minggunya sudah lewat W1 digeser ke W1 di PT dan di Pusat; konsolidasi utuh', () => {
+    const pencairan = [{ id: 'c1', ptId: 'AAA', jumlah: 400, minggu: '2026-11-30', status: 'disetujui' as const }];
+    const a = hitungKasPT(dasar({ pencairan }));
+    // PT: 1000 + 400 di W1 (digeser) = 1400
+    expect(a.mingguan.map((m) => m.saldoAkhir.dasar)).toEqual([1_400, 1_400, 1_400]);
+    expect(a.peringatan.join(' ')).toContain('digeser ke W1');
+    const p = hitungPusat({ w1: W1, n: 3, hariIni: '2026-12-06', setoran: [{ tanggal: '2026-12-01', jumlah: 15_000 }], pencairan, kembali: [], cadangan: 0, cadanganSampai: null, lepasCadangan: 0 });
+    // Pusat: uang masih di bank sampai keluar -> saldo awal 15000, keluar W1 400 -> 14600
+    expect(p.saldoAwal).toBe(15_000);
+    expect(p.mingguan[0]!.keluar).toBe(400);
+    expect(p.sekarang.saldoBank).toBe(15_000);
+    const k = konsolidasi([a], p);
+    // grup: 1000 + 15000 = 16000 tetap
+    expect(k.saldoAkhir.map((x) => x.dasar)).toEqual([16_000, 16_000, 16_000]);
+    expect(k.selisihDanaPusat).toEqual([0, 0, 0]);
+  });
+
+  it('#2 aktual pencairan di minggu lain menetralkan rencana (tidak dihitung dua kali)', () => {
+    const h = hitungKasPT(dasar({
+      hariIni: '2026-12-09', baris: [terima, dana],
+      pencairan: [{ id: 'c1', ptId: 'AAA', jumlah: 400, minggu: W2, status: 'diterima_pt' }],
+      mutasi: [{ rekeningId: 'r1', barisId: 'b-dana', tanggal: '2026-12-09', jumlah: 400 }],
+    }));
+    // dana tiba lebih awal di W1: W1 1000+400 = 1400; W2 rencana 400 sudah dinetralkan -> tetap 1400
+    expect(h.mingguan.map((m) => m.saldoAkhir.dasar)).toEqual([1_400, 1_400, 1_400]);
+  });
+
+  it('#2 kembali: hanya sisa yang belum diterima yang direncanakan; yang lunas tidak', () => {
+    const h = hitungKasPT(dasar({
+      baris: [terima, kembaliB],
+      kembali: [
+        { pencairanId: 'c1', ptId: 'AAA', tanggal: '2026-12-15', pokok: 300, bunga: 20, status: 'rencana', pokokDiterima: 100, bungaDiterima: 0, tanggalDiterima: '2026-12-01' },
+        { pencairanId: 'c2', ptId: 'AAA', tanggal: '2026-12-16', pokok: 500, bunga: 0, status: 'diterima_pusat', pokokDiterima: 500, bungaDiterima: 0, tanggalDiterima: '2026-12-02' },
+      ],
+    }));
+    // W2: keluar sisa 300+20-100 = 220 -> 1000 - 220 = 780
+    expect(h.mingguan.map((m) => m.saldoAkhir.dasar)).toEqual([1_000, 780, 780]);
+  });
+
+  it('#3 Pusat "sekarang" = SQL: kembali = jumlah diterima; utang PT berkurang sebesar pokok diterima', () => {
+    const p = hitungPusat({
+      w1: W1, n: 3, hariIni: '2026-12-06', setoran: [{ tanggal: '2026-11-01', jumlah: 10_000 }],
+      pencairan: [{ id: 'c1', ptId: 'AAA', jumlah: 1_000, minggu: '2026-11-02', status: 'diterima_pt', bentuk: 'pinjaman_pemegang_saham', tanggalKeluar: '2026-11-03' }],
+      kembali: [{ pencairanId: 'c1', ptId: 'AAA', tanggal: '2026-12-01', pokok: 1_000, bunga: 25, status: 'rencana', pokokDiterima: 300, bungaDiterima: 0, tanggalDiterima: '2026-12-01' }],
+      cadangan: 0, cadanganSampai: null, lepasCadangan: 0,
+    });
+    // SQL: kembali = sum(pokok_diterima + bunga_diterima) = 300; saldo bank = 10000 - 1000 + 300 = 9300
+    expect(p.sekarang.kembali).toBe(300);
+    expect(p.sekarang.saldoBank).toBe(9_300);
+    expect(p.utangPT.AAA).toBe(700);
+    // saldo awal W1 = 10000 - 1000 + 300 = 9300; sisa 725 (1000+25-300) jatuh tempo 1 Des (lewat) -> W1
+    expect(p.saldoAwal).toBe(9_300);
+    expect(p.mingguan[0]!.masukKembali).toBe(725);
+  });
+
+  it('#5 mutasi ganda ditolak', () => {
+    expect(() => hitungKasPT(dasar({ mutasi: [
+      { id: 'm1', rekeningId: 'r1', barisId: null, tanggal: '2026-12-08', jumlah: 5 },
+      { id: 'm1', rekeningId: 'r1', barisId: null, tanggal: '2026-12-08', jumlah: 5 },
+    ] }))).toThrow(/ganda/);
+  });
+
+  it('#6 masuk belum dikategorikan tidak menaikkan lintasan pesimis', () => {
+    const h = hitungKasPT(dasar({
+      hariIni: '2026-12-09',
+      sel: [{ barisId: 'b-terima', minggu: W1, nilai: 1_000, keyakinan: 'A', asal: 'kontrak' }],
+      mutasi: [{ rekeningId: 'r1', barisId: null, tanggal: '2026-12-08', jumlah: 600 }],
+    }));
+    // dasar: 1000 + 1000 + 600 = 2600 (peringatan); pesimis: 1000 + 1000 + 0 = 2000
+    expect(h.mingguan[0]!.saldoAkhir.dasar).toBe(2_600);
+    expect(h.mingguan[0]!.saldoAkhir.pesimis).toBe(2_000);
+    expect(h.peringatan.join(' ')).toContain('belum dikategorikan');
+  });
+});

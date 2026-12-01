@@ -3,7 +3,9 @@
 export function UnduhCsv({ nama, kolom, baris }: { nama: string; kolom: string[]; baris: (string | number | null)[][] }) {
   const unduh = () => {
     const esc = (v: string | number | null) => {
-      const s = v === null ? '' : String(v);
+      let s = v === null ? '' : String(v);
+      // pelindung injeksi rumus Excel (P3 #7): teks berawalan = + - @ diberi tanda kutip tunggal
+      if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
       return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
     const isi = '﻿' + [kolom, ...baris].map((r) => r.map(esc).join(',')).join('\n');

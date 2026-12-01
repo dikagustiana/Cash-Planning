@@ -28,6 +28,8 @@ function berkas(): Map<string, Uint8Array> {
 }
 
 const uuid = () => crypto.randomUUID();
+/** Sama dengan demoBolehDataAsli() di lib/sesi (tanpa impor server-only agar bisa diuji). */
+const demoIzinkanData = () => process.env.KAS_UJI === '1' || process.env.NODE_ENV !== 'production';
 const sekarang = () => new Date().toISOString();
 
 export class SumberDemo implements SumberData {
@@ -170,7 +172,7 @@ export class SumberDemo implements SumberData {
     const lama = this.d.versi.find((v) => v.ptId === ptId && v.status === 'aktif');
     if (lama && w1Baru !== tambahHari(lama.w1, 7)) throw new GalatAturan(`gulir satu minggu per langkah: W1 baru harus ${tambahHari(lama.w1, 7)}`);
     const versiBaru = uuid();
-    let disalin = 0, dilewati = 0;
+    let disalin = 0, dilewati = 0, dibawa = 0;
     if (lama) lama.status = 'arsip';
     this.d.versi.push({ id: versiBaru, ptId, w1: w1Baru, status: 'aktif', catatan: `gulir dari ${lama?.w1 ?? '-'}`, dibuat: sekarang() });
     if (lama) {
@@ -179,6 +181,20 @@ export class SumberDemo implements SumberData {
       for (const s of this.d.sel.filter((x) => x.versiId === lama.id && x.minggu >= w1Baru && x.minggu < w13)) {
         try { this.jagaSel({ ...s, versiId: versiBaru }); } catch { dilewati++; continue; }
         this.d.sel.push({ ...s, versiId: versiBaru }); disalin++;
+      }
+      // sisa minggu yang dikunci (rencana - aktual) dibawa ke W1 baru (P2 #7, sama dengan SQL 0011)
+      const dikunci = tambahHari(w1Baru, -7);
+      for (const s0 of this.d.sel.filter((x) => x.versiId === lama.id && x.minggu === dikunci && x.nilai > 0)) {
+        const k = kat.get(s0.kategoriId);
+        const l = k?.lawanId ? this.d.lawan.find((x) => x.id === k.lawanId) : undefined;
+        if (!k || ['dana_pusat_masuk', 'dana_pusat_kembali', 'pindah_buku'].includes(k.kelompok) || (k.arah === 'keluar' && l && (l.jenis === 'pihak_terkait' || l.jenis === 'pt_grup'))) continue;
+        const akt = this.d.mutasi.filter((m) => m.kategoriId === k.id && m.tanggal >= dikunci && m.tanggal <= tambahHari(dikunci, 6)).reduce((t, m) => t + (k.arah === 'masuk' ? m.jumlah : -m.jumlah), 0);
+        const sisa = s0.nilai - akt;
+        if (sisa <= 0) continue;
+        const ada = this.d.sel.find((x) => x.versiId === versiBaru && x.kategoriId === k.id && x.minggu === w1Baru);
+        if (ada) Object.assign(ada, { nilai: ada.nilai + sisa, rendah: null, tinggi: null, keyakinan: 'C', usdSen: null, kursX100: null, catatan: `${ada.catatan ? ada.catatan + '; ' : ''}sisa minggu ${dikunci} yang belum terjadi` });
+        else this.d.sel.push({ versiId: versiBaru, ptId, kategoriId: k.id, minggu: w1Baru, nilai: sisa, rendah: null, tinggi: null, keyakinan: 'C', asal: 'gulir', usdSen: null, kursX100: null, catatan: `sisa minggu ${dikunci} yang belum terjadi`, persetujuanId: null });
+        dibawa++;
       }
       const per = new Map<string, number>();
       for (const s of this.d.sel.filter((x) => x.versiId === lama.id && x.minggu >= tambahHari(w13, -28) && x.minggu < w13 && (x.asal === 'tebakan' || x.asal === 'gulir'))) {
@@ -192,6 +208,7 @@ export class SumberDemo implements SumberData {
     }
     await this.kunciMinggu(ptId, tambahHari(w1Baru, -7));
     this.audit('versi_rencana', 'INSERT', ptId, null, { versiBaru, w1Baru });
+    void dibawa;
     return { versiBaru, disalin, dilewati };
   }
   async aturSaldoMinimum(ptId: string, nilai: Rupiah, otomatis: boolean) {
@@ -210,8 +227,9 @@ export class SumberDemo implements SumberData {
   }
 
   // ---------------- aktual ----------------
-  async imporRekeningKoran(ptId: string, rekeningId: string, hasil: HasilUrai, namaBerkas: string) {
+  async imporRekeningKoran(ptId: string, rekeningId: string, hasil: HasilUrai, namaBerkas: string, storagePath: string) {
     this.wajibTulis(ptId);
+    if (!storagePath?.startsWith(`${ptId}/`) || !berkas().has(`rekening-koran/${storagePath}`)) throw new GalatAturan(`impor rekening koran wajib menunjuk berkas yang sudah diunggah ke folder ${ptId}`);
     const rek = this.d.rekening.find((r) => r.id === rekeningId && r.ptId === ptId);
     if (!rek) throw new GalatAturan('rekening tidak ada di PT ini');
     const imporId = uuid();
@@ -245,10 +263,21 @@ export class SumberDemo implements SumberData {
     this.wajibTulis(m.ptId);
     if (this.d.kunciMinggu.some((k) => k.ptId === m.ptId && m.tanggal >= k.minggu && m.tanggal <= tambahHari(k.minggu, 6))) throw new GalatAkses('mutasi di minggu terkunci tidak boleh diubah');
     if (kategoriId && !this.d.kategori.some((k) => k.id === kategoriId && k.ptId === m.ptId)) throw new GalatAturan('kategori tidak ada di PT ini');
+    const kat = kategoriId ? this.d.kategori.find((x) => x.id === kategoriId) : undefined;
+    if (kat?.kelompok === 'dana_pusat_masuk' && (m.jumlah <= 0 || !this.d.pencairan.some((c) => c.ptId === m.ptId && (c.status === 'dicatat_keluar' || c.status === 'diterima_pt')))) {
+      throw new GalatAturan('mutasi hanya boleh berlabel Dana Pusat masuk bila ada pencairan yang sudah dicatat keluar ke PT ini');
+    }
+    if (kat?.kelompok === 'dana_pusat_kembali' && (m.jumlah >= 0 || !this.d.pencairan.some((c) => c.ptId === m.ptId && (c.status === 'dicatat_keluar' || c.status === 'diterima_pt') && c.bentuk !== 'setoran_modal'))) {
+      throw new GalatAturan('mutasi hanya boleh berlabel kembali ke Dana Pusat bila PT punya pinjaman Dana Pusat');
+    }
     if (persetujuanId) {
       const p = this.d.persetujuanTerkait.find((x) => x.id === persetujuanId);
-      const k = this.d.kategori.find((x) => x.id === kategoriId);
+      const k = kat;
       if (!p || p.status !== 'disetujui' || p.ptId !== m.ptId || p.lawanId !== k?.lawanId || m.tanggal < p.berlakuMulai || m.tanggal > p.berlakuSampai || m.jumlah >= 0) throw new GalatAkses('persetujuan tidak berlaku untuk mutasi ini');
+      const aktif = new Set(this.d.versi.filter((x) => x.status === 'aktif').map((x) => x.id));
+      const terpakai = this.d.sel.filter((x) => x.persetujuanId === p.id && aktif.has(x.versiId) && !this.terkunci(x.ptId, x.minggu)).reduce((t, x) => t + Math.max(x.nilai, x.tinggi ?? x.nilai), 0)
+        + this.d.mutasi.filter((x) => x.persetujuanId === p.id && x.jumlah < 0 && x.id !== m.id).reduce((t, x) => t - x.jumlah, 0);
+      if (terpakai - m.jumlah > p.jumlahMaks) throw new GalatAkses('mutasi melampaui kuota persetujuan pihak terkait');
     }
     const lama = { ...m };
     m.kategoriId = kategoriId; m.caraCocok = kategoriId ? 'manual' : null; m.alasanCocok = kategoriId ? 'dikategorikan manual' : null; m.persetujuanId = persetujuanId;
@@ -432,7 +461,10 @@ export class SumberDemo implements SumberData {
     for (const p of daftar) {
       const ada = this.d.pekerjaan.find((x) => x.kunci === p.kunci && x.ptId === ptId && (x.status === 'terbuka' || x.status === 'proses'));
       if (ada) { ada.judul = p.judul; ada.rincian = p.rincian; ada.rupiahDibuka = p.rupiahDibuka; diperbarui++; continue; }
-      this.d.pekerjaan.push({ id: uuid(), ptId, kunci: p.kunci, jenis: p.jenis, judul: p.judul, rincian: p.rincian, kategoriId: p.barisId ?? null, rupiahDibuka: p.rupiahDibuka, pic: null, tenggat: p.tenggat, status: 'terbuka', asal: 'otomatis', buktiPath: null, dibuat: sekarang(), ditutup: null });
+      const sebelum = this.d.pekerjaan.filter((x) => x.kunci === p.kunci && x.ptId === ptId).sort((a, b) => b.dibuat.localeCompare(a.dibuat));
+      const batal30 = sebelum.some((x) => x.status === 'batal' && x.ditutup && Date.parse(x.ditutup) > Date.now() - 30 * 86400000);
+      if (batal30) continue;
+      this.d.pekerjaan.push({ id: uuid(), ptId, kunci: p.kunci, jenis: p.jenis, judul: p.judul, rincian: p.rincian, kategoriId: p.barisId ?? null, rupiahDibuka: p.rupiahDibuka, pic: sebelum[0]?.pic ?? null, tenggat: p.tenggat, status: 'terbuka', asal: 'otomatis', buktiPath: null, dibuat: sekarang(), ditutup: null });
       dibuat++;
     }
     for (const x of this.d.pekerjaan) {
@@ -454,7 +486,9 @@ export class SumberDemo implements SumberData {
     if (!p || !bolehKerjaPt(this.a, p.ptId)) throw new GalatAkses('tidak boleh mengubah pekerjaan ini');
     const baru = { ...p, ...ubah };
     if (baru.status === 'selesai' && !baru.buktiPath) throw new GalatAturan('bukti wajib untuk menutup pekerjaan');
+    if (!isGrup(this.a) && Object.keys(ubah).some((k) => !['status', 'pic', 'tenggat', 'buktiPath'].includes(k))) throw new GalatAkses('keuangan PT hanya boleh mengubah status, PIC, tenggat, dan bukti pekerjaan');
     if (baru.buktiPath && !baru.buktiPath.startsWith(`${p.ptId ?? 'PUSAT'}/`)) throw new GalatAturan('bukti harus di folder PT pekerjaan');
+    if (baru.status === 'selesai' && (ubah.buktiPath !== undefined || p.status !== 'selesai') && !berkas().has(`bukti/${baru.buktiPath}`)) throw new GalatAturan(`bukti wajib: berkas ${baru.buktiPath} tidak ada di penyimpanan bukti`);
     if (ubah.status === 'batal' && !isGrup(this.a)) throw new GalatAkses('membatalkan pekerjaan hanya pemilik/kontroler');
     if (ubah.status === 'ditutup_otomatis') throw new GalatAkses('tutup otomatis hanya lewat sinkron');
     if (['selesai', 'ditutup_otomatis', 'batal'].includes(p.status) && ['terbuka', 'proses'].includes(baru.status) && !isGrup(this.a)) throw new GalatAkses('pekerjaan yang sudah ditutup hanya dibuka lagi oleh pemilik/kontroler');
@@ -469,6 +503,7 @@ export class SumberDemo implements SumberData {
     return id;
   }
   async unggah(bucket: 'bukti' | 'rekening-koran', path: string, isi: Uint8Array, _jenis: string) {
+    if (!demoIzinkanData()) throw new GalatAkses('mode demo produksi tidak menyimpan berkas; pasang Supabase (docs/PASANG.md)');
     const folder = path.split('/')[0] ?? '';
     const boleh = bolehTulisPt(this.a, folder) || (bucket === 'bukti' && folder !== 'PUSAT' && bolehKerjaPt(this.a, folder)) || (bucket === 'bukti' && folder === 'PUSAT' && isPemilik(this.a));
     if (!boleh || path.includes('..')) throw new GalatAkses(`tidak boleh mengunggah ke ${folder}/`);
@@ -477,6 +512,7 @@ export class SumberDemo implements SumberData {
   }
   async imporPaketAwal(p: PaketAwal): Promise<RingkasanImpor> {
     this.wajibPemilik('memuat paket impor awal');
+    if (!demoIzinkanData()) throw new GalatAkses('mode demo tidak menerima paket angka asli (data akan terbuka bagi siapa pun); pasang Supabase dulu (docs/PASANG.md)');
     const r = terapkanPaket(this.d, p, uuid);
     this.audit('paket_awal', 'INSERT', null, null, r.ditambah);
     return r;

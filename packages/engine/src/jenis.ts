@@ -68,6 +68,8 @@ export interface Pencairan {
   bentuk?: string;
   bungaBps?: number;
   jatuhTempo?: Tanggal | null;
+  /** tanggal dana benar-benar keluar dari Pusat (bila sudah dicatat keluar) */
+  tanggalKeluar?: Tanggal | null;
 }
 
 export interface Kembali {
@@ -77,4 +79,7 @@ export interface Kembali {
   pokok: Rupiah;
   bunga: Rupiah;
   status: 'rencana' | 'diterima_pusat';
+  pokokDiterima?: Rupiah;
+  bungaDiterima?: Rupiah;
+  tanggalDiterima?: Tanggal | null;
 }

@@ -1,7 +1,9 @@
 'use server';
+import { wajibSumber } from '@/lib/sesi';
 import { tambahHari, tebakBank, uraiAgingAccurate, uraiRekeningKoran, type BankImpor } from '@kas/engine';
 import { angkaFormulir, jalankan, type HasilAksi } from '@/lib/aksi';
 import { bacaBaris } from '@/lib/bacaBerkas';
+import { selMinggu13 } from '@/lib/isiMinggu13';
 import { GalatAturan } from '@/lib/sumber/jenis';
 
 const BANK: BankImpor[] = ['BCA', 'BNI', 'MANDIRI', 'OCBC'];
@@ -37,6 +39,7 @@ export async function simpanSaldoManual(_p: HasilAksi | null, fd: FormData): Pro
 
 /** Tebak bank dari berkas (tanpa menyimpan apa pun). */
 export async function tebakBankBerkas(fd: FormData): Promise<{ bank: BankImpor | null; pesan: string }> {
+  await wajibSumber(); // tanpa sesi -> /masuk (P3 #6)
   try {
     const { baris } = await bacaForm(fd);
     const b = tebakBank(baris);
@@ -63,8 +66,8 @@ export async function imporKoran(_p: HasilAksi | null, fd: FormData): Promise<Ha
     const tebak = tebakBank(f.baris);
     if (tebak && tebak !== bank) throw new GalatAturan(`Bank tidak cocok: berkas tampak berformat ${tebak}, rekening bank ${bank}. Impor dibatalkan.`);
     const hasil = uraiRekeningKoran(bank, f.baris);
-    await s.unggah('rekening-koran', `${pt}/${s.hariIni()}/${namaAman(f.nama)}`, f.isi, f.jenis);
-    const r = await s.imporRekeningKoran(pt, rek.id, hasil, f.nama);
+    const jalur = await s.unggah('rekening-koran', `${pt}/${s.hariIni()}/${Date.now()}-${namaAman(f.nama)}`, f.isi, f.jenis);
+    const r = await s.imporRekeningKoran(pt, rek.id, hasil, f.nama, jalur);
     const peringatan = hasil.peringatan.length ? ` Peringatan: ${hasil.peringatan.join('; ')}` : '';
     return `${r.baru} mutasi baru, ${r.ganda} ganda dilewati, ${r.cocok} cocok otomatis.${peringatan}`;
   }, jalurAktual(pt));
@@ -106,6 +109,9 @@ export async function gulirAksi(_p: HasilAksi | null, fd: FormData): Promise<Has
     if (!aktif) throw new GalatAturan('Belum ada versi rencana aktif.');
     const baru = tambahHari(aktif.w1, 7);
     const r = await s.gulir(pt, baru);
-    return `Rencana digulir ke W1 ${baru}: ${r.disalin} sel disalin, ${r.dilewati} dilewati.`;
+    // minggu ke-13 baru untuk baris driver & cicilan berjadwal (basis data hanya mengisi baris tebakan)
+    const sel13 = selMinggu13(await s.muat(), pt, r.versiBaru, baru);
+    await s.simpanSel(sel13);
+    return `Rencana digulir ke W1 ${baru}: ${r.disalin} sel disalin, ${r.dilewati} dilewati, ${sel13.length} sel minggu ke-13 dari driver/jadwal.`;
   }, jalurAktual(pt));
 }

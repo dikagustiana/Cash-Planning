@@ -87,6 +87,10 @@ describe('driver', () => {
     expect(h.baris.find((b) => b.kode === 'BELI_GAS')!.nilai).toEqual([42_000_000, 42_000_000]);
     expect(h.baris.find((b) => b.kode === 'BIAYA_JALAN')!.nilai).toEqual([3_500_000, 3_500_000]);
   });
+  it('termin pecahan ditolak (P2 #4: uang tidak boleh lenyap diam-diam)', () => {
+    expect(() => driverGJP('2026-12-07', { tripPerHari: 1, hariKerjaPerMinggu: 6, kgPerTrip: 1, susutPersen: 0, hargaBeli: 1, hargaJual: 1, terminCustomerHari: 7.5, terminPeternakHari: 0, uangJalanPerTrip: 0, piutangAwal: 0 })).toThrow(/bulat/);
+    expect(() => driverGastron('2026-12-07', { customer: [{ nama: 'X', sm3PerBulan: 1, usdPerMmbtuSen: 1 }], kursX100: 1, mmbtuPerSm3: 0.03, terminHari: 14, keterlambatanTagihHari: 2.5, hargaBeliPerSm3: 1, bayarDimukaHari: 5, biayaJalanPerSm3: 0, piutangAwal: 0 })).toThrow(/bulat/);
+  });
   it('parameter tidak sah ditolak', () => {
     expect(() => driverGJP(W1, { tripPerHari: -1, hariKerjaPerMinggu: 6, kgPerTrip: 1, susutPersen: 0, hargaBeli: 1, hargaJual: 1, terminCustomerHari: 0, terminPeternakHari: 0, uangJalanPerTrip: 0, piutangAwal: 0 })).toThrow(/tripPerHari/);
   });
@@ -162,6 +166,10 @@ describe('akurasi', () => {
     expect(s.mape).toBeCloseTo(40 / 150, 10);
     expect(s.biasOptimis).toBeCloseTo(40 / 150, 10);
     expect(s.skor).toBe(73);
+  });
+  it('direncanakan tapi tidak pernah datang: meleset 100%, bias optimis (P2 #11)', () => {
+    const s = skorAkurasi([p('w1', 'masuk', 100, 0)]);
+    expect([s.mape, s.biasOptimis, s.skor]).toEqual([1, 1, 0]);
   });
   it('pola meleset: 3 dari 4 minggu terlalu optimis', () => {
     const ps = [p('2026-11-02', 'masuk', 120, 100), p('2026-11-09', 'masuk', 120, 100), p('2026-11-16', 'masuk', 100, 100), p('2026-11-23', 'masuk', 120, 100)];
@@ -302,17 +310,53 @@ describe('pembangkit pekerjaan', () => {
   });
   it('membangkitkan pekerjaan yang benar, diurut rupiah dibuka, kunci stabil', () => {
     const p = bangkitkanPekerjaan(potret());
-    expect(p.map((x) => x.kunci)).toEqual([
-      'jadwal_fasilitas:AAA:f1', // 900 jt
+    expect(p.map((x) => x.kunci.replace(/-[0-9a-f]{8}$/, ''))).toEqual([
+      'jadwal_fasilitas:AAA:f1', // 900 jt (tanpa rupiahDibuka -> saldo)
       'saldo_basi:AAA:r1', // 500 jt
-      'gerbang:AAA:g1_rekening_koran', // 300 jt (usulan menunggu)
+      // gerbang g1 TIDAK muncul: sebabnya sudah diwakili saldo_basi (P4 #7)
       'tagih:AAA:toko-contoh', // 200 jt + 10 (ambang 21 < 30 -> 1-30 ikut)
       'rekon_ic:AAA-BBB', // 15 jt
     ]);
-    expect(p[3]!.rupiahDibuka).toBe(200_000_010);
-    expect(p[4]!.rupiahDibuka).toBe(15_000_000);
+    expect(p[2]!.rupiahDibuka).toBe(200_000_010);
+    expect(p[3]!.rupiahDibuka).toBe(15_000_000);
     // dijalankan ulang -> kunci sama (tidak menggandakan diri)
     expect(bangkitkanPekerjaan(potret()).map((x) => x.kunci)).toEqual(p.map((x) => x.kunci));
+  });
+  it('nama customer yang slug-nya sama tidak bertabrakan (P4 #2)', () => {
+    const x = potret();
+    x.pt[0]!.aging.baris = [
+      { namaCustomer: 'TOKO A.B', h1_30: 0, h31_60: 300, h61_90: 0, h90Lebih: 0, umurTertua: 70 },
+      { namaCustomer: 'TOKO A-B', h1_30: 0, h31_60: 50, h61_90: 0, h90Lebih: 0, umurTertua: 40 },
+    ];
+    const tagih = bangkitkanPekerjaan(x).filter((k) => k.jenis === 'tagih');
+    expect(tagih).toHaveLength(2);
+    expect(new Set(tagih.map((k) => k.kunci)).size).toBe(2);
+  });
+  it('IC satu sisi, minggu terkunci tanpa aktual, keluar terkait, perjanjian pencairan (P4 #1, #14, #16)', () => {
+    const x = potret();
+    x.ic = [{ ptA: 'AAA', ptB: 'BBB', namaA: 'A', namaB: 'B', saldoA: 412, saldoB: 0, satuSisi: true }];
+    x.pt[0]!.mingguTerkunciTanpaAktual = ['2026-11-30'];
+    x.pt[0]!.keluarTerkaitTanpaIzin = [{ id: 'm9', tanggal: '2026-12-03', jumlah: -75, keterangan: 'TRF REKAAN' }];
+    x.pt[0]!.pencairanTanpaPerjanjian = [{ id: 'c9', jumlah: 1_000, minggu: '2026-12-14' }];
+    const p = bangkitkanPekerjaan(x);
+    const rekon = p.find((k) => k.jenis === 'rekon_ic')!;
+    expect(rekon.rincian).toContain('belum mencatat');
+    expect(rekon.rupiahDibuka).toBe(412);
+    expect(p.some((k) => k.kunci === 'aktual_kosong:AAA:2026-11-30')).toBe(true);
+    expect(p.find((k) => k.jenis === 'keluar_terkait')!.rupiahDibuka).toBe(75);
+    expect(p.find((k) => k.jenis === 'perjanjian_pencairan')!.ptId).toBeNull(); // hanya terbaca grup
+  });
+  it('minggu merah: pekerjaan penutup muncul bila usulan yang relevan kurang', () => {
+    const b: Baris[] = [{ id: 'k', kode: 'K', nama: 'K', arah: 'keluar', kelompok: 'gaji', prioritas: 1 }];
+    const kas = hitungKasPT({ ptId: 'AAA', w1: '2026-12-07', n: 3, hariIni: '2026-12-07', saldo: [{ rekeningId: 'r', tanggal: '2026-12-06', saldo: 100, status: 'rekening_koran' }], saldoMinimum: 50, baris: b, sel: [{ barisId: 'k', minggu: '2026-12-14', nilai: 200, keyakinan: 'A', asal: 'kontrak' }], mutasi: [], mingguTerkunci: [] });
+    const x = potret();
+    x.pt[0]!.kas = kas;
+    x.pt[0]!.usulanPending = 0;
+    const m = bangkitkanPekerjaan(x).find((k) => k.jenis === 'minggu_merah')!;
+    // W2: 100 - 200 = -100; kurang 150 dari minimum 50
+    expect(m.rupiahDibuka).toBe(150);
+    x.pt[0]!.usulanPending = 150;
+    expect(bangkitkanPekerjaan(x).some((k) => k.jenis === 'minggu_merah')).toBe(false);
   });
   it('data beres -> tidak ada pekerjaan (akan ditutup otomatis)', () => {
     const x = potret();

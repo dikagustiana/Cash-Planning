@@ -28,15 +28,19 @@ export interface Skor {
 }
 
 export function skorAkurasi(ps: readonly PasanganAkurasi[]): Skor {
-  let sa = 0, sd = 0, sb = 0;
+  let sa = 0, sd = 0, sb = 0, sr = 0;
   for (const p of ps) {
     sa += Math.abs(p.aktual);
+    sr += Math.abs(p.rencana);
     sd += Math.abs(p.rencana - p.aktual);
     sb += p.arah === 'masuk' ? p.rencana - p.aktual : p.aktual - p.rencana;
   }
-  const mape = sa > 0 ? sd / sa : ps.length > 0 && sd === 0 ? 0 : null;
+  // Bila aktual nol semua tapi rencana tidak (direncanakan, tidak pernah terjadi): meleset 100%,
+  // bias dihitung terhadap rencana (P2 #11) — jangan disembunyikan sebagai "tidak ada data".
+  const penyebut = sa > 0 ? sa : sr;
+  const mape = penyebut > 0 ? Math.min(sd / penyebut, sa > 0 ? Infinity : 1) : ps.length > 0 ? 0 : null;
   return {
-    n: ps.length, mape, biasOptimis: sa > 0 ? sb / sa : null, totalAktual: sa, totalSelisihMutlak: sd,
+    n: ps.length, mape, biasOptimis: penyebut > 0 ? sb / penyebut : ps.length > 0 ? 0 : null, totalAktual: sa, totalSelisihMutlak: sd,
     skor: mape === null ? null : Math.max(0, Math.round(100 - mape * 100)),
   };
 }

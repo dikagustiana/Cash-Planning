@@ -90,6 +90,9 @@ describe('pihak terkait & pekerjaan', () => {
     const k = d.pekerjaan.find((x) => x.ptId === 'GJP')!;
     await expect(sumber(ID_PENGGUNA.keuGJP).ubahPekerjaan(k.id, { status: 'selesai' })).rejects.toThrow(/bukti/);
     await expect(sumber(ID_PENGGUNA.keuGJP).ubahPekerjaan(k.id, { status: 'selesai', buktiPath: 'WINATA/x.pdf' })).rejects.toThrow(/folder/);
+    // bukti harus benar-benar diunggah dulu (P4 #13)
+    await expect(sumber(ID_PENGGUNA.keuGJP).ubahPekerjaan(k.id, { status: 'selesai', buktiPath: 'GJP/belum-ada.pdf' })).rejects.toThrow(/tidak ada di penyimpanan/);
+    await sumber(ID_PENGGUNA.keuGJP).unggah('bukti', 'GJP/x.pdf', new Uint8Array([1]), 'application/pdf');
     await sumber(ID_PENGGUNA.keuGJP).ubahPekerjaan(k.id, { status: 'selesai', buktiPath: 'GJP/x.pdf' });
     await expect(sumber(ID_PENGGUNA.keuGJP).unggah('bukti', 'WINATA/x.pdf', new Uint8Array([1]), 'application/pdf')).rejects.toBeInstanceOf(GalatAkses);
   });

@@ -129,8 +129,8 @@ export class SumberSupabase implements SumberData {
     galat(error);
   }
 
-  async imporRekeningKoran(ptId: string, rekeningId: string, hasil: HasilUrai, namaBerkas: string) {
-    const { data: imp, error: e0 } = await this.sb.from('impor').insert({ pt_id: ptId, jenis: 'rekening_koran', bank: hasil.bank, nama_berkas: namaBerkas, ringkasan: { mutasi: hasil.mutasi.length, peringatan: hasil.peringatan, periode: hasil.periode } }).select('id').single();
+  async imporRekeningKoran(ptId: string, rekeningId: string, hasil: HasilUrai, namaBerkas: string, storagePath: string) {
+    const { data: imp, error: e0 } = await this.sb.from('impor').insert({ pt_id: ptId, jenis: 'rekening_koran', bank: hasil.bank, nama_berkas: namaBerkas, storage_path: storagePath, ringkasan: { mutasi: hasil.mutasi.length, peringatan: hasil.peringatan, periode: hasil.periode } }).select('id').single();
     galat(e0);
     const imporId = (imp as { id: string }).id;
     const isi = await this.muat();

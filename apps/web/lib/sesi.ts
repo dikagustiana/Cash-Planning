@@ -15,7 +15,18 @@ export const COOKIE_DEMO = 'kas_demo_pengguna';
 
 export function modeAplikasi(): Mode {
   if (process.env.KAS_MODE === 'demo') return 'demo';
-  return process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ? 'supabase' : 'demo';
+  if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) return 'supabase';
+  // Gagal-tertutup (P3 #1): di produksi, variabel Supabase yang kosong TIDAK jatuh ke mode demo
+  // (mode demo = siapa pun bisa masuk sebagai Pemilik tanpa sandi). Demo di produksi hanya bila KAS_MODE=demo eksplisit.
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Konfigurasi tidak lengkap: isi NEXT_PUBLIC_SUPABASE_URL dan NEXT_PUBLIC_SUPABASE_ANON_KEY, atau set KAS_MODE=demo secara sadar.');
+  }
+  return 'demo';
+}
+
+/** Mode demo menolak data sungguhan (paket impor awal & unggahan) kecuali saat uji (KAS_UJI=1) atau pengembangan. */
+export function demoBolehDataAsli(): boolean {
+  return process.env.KAS_UJI === '1' || process.env.NODE_ENV !== 'production';
 }
 
 export async function klienSupabase() {

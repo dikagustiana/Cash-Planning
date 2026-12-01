@@ -3,8 +3,9 @@
 Aplikasi berjalan tanpa Supabase dalam **mode demo** (data REKAAN). Langkah di bawah membuatnya memakai data sungguhan. Tidak ada kunci atau ref proyek di repo; semuanya variabel lingkungan.
 
 ## 1. Buat proyek Supabase (akun yang Dika pilih)
-1. Buat proyek baru di dasbor Supabase. Catat: URL proyek, kunci `anon`, kunci `service_role` (rahasia).
-2. Pasang Supabase CLI di laptop, lalu dari akar repo:
+1. Buat proyek baru di dasbor Supabase. Catat: URL proyek dan kunci `anon`. Kunci `service_role` **tidak dipakai** aplikasi — jangan disalin ke hosting/laptop tim.
+2. Dasbor → Authentication → Providers/Settings: **matikan pendaftaran publik** (sign-ups), dan **nyalakan MFA** untuk akun Pemilik. Pemegang kunci layanan atau akun Pemilik bisa menyetujui pencairan; jaga keduanya.
+3. Pasang Supabase CLI di laptop, lalu dari akar repo:
 ```bash
 supabase login
 ```
@@ -14,7 +15,7 @@ supabase link --project-ref <ref-proyek-Dika>
 ```bash
 supabase db push
 ```
-`db push` menerapkan `supabase/migrations/*.sql` berurutan (0001–0010): skema, RLS, fungsi persetujuan, pemicu penjaga, bucket penyimpanan `rekening-koran` & `bukti` (privat).
+`db push` menerapkan `supabase/migrations/*.sql` berurutan (0001–0012): skema, RLS, fungsi persetujuan, pemicu penjaga, bucket penyimpanan `rekening-koran` & `bukti` (privat).
 **Jangan** menjalankan `supabase/seed.sql` di proyek sungguhan — itu data REKAAN untuk uji lokal.
 
 ## 2. Buat pengguna pertama sebagai Pemilik
@@ -35,7 +36,7 @@ Hanya satu Pemilik yang diizinkan basis data.
 ```bash
 cp apps/web/.env.example apps/web/.env.local
 ```
-Isi `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Kunci `service_role` tidak diperlukan aplikasi (semua baca/tulis memakai sesi pengguna supaya RLS berlaku).
+Isi `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Kunci `service_role` tidak diperlukan aplikasi (semua baca/tulis memakai sesi pengguna supaya RLS berlaku). Bila dua variabel itu kosong, build produksi **menolak berjalan** (tidak diam-diam jatuh ke mode demo). Mode demo di produksi hanya bila `KAS_MODE=demo` diset sadar, dan mode itu menolak paket angka asli.
 ```bash
 pnpm install
 ```

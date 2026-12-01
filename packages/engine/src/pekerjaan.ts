@@ -16,6 +16,7 @@ import { injeksiMinimum } from './pengoptimal';
 export const JENIS_OTOMATIS = [
   'saldo_basi', 'tagih', 'aging_basi', 'rekon_ic', 'konfirmasi_baris', 'gerbang', 'jadwal_fasilitas',
   'cocokkan_mutasi', 'keluar_terkait', 'persetujuan_dicabut', 'perjanjian_pencairan', 'minggu_merah', 'kunci_minggu',
+  'aktual_kosong',
 ] as const;
 export type JenisOtomatis = (typeof JENIS_OTOMATIS)[number];
 
@@ -40,7 +41,9 @@ export interface PotretPT {
   pakaiAging: boolean;
   gerbang: HasilGerbang[];
   usulanPending: Rupiah;
-  fasilitas: { id: string; nama: string; saldo: Rupiah; adaJadwal: boolean }[];
+  fasilitas: { id: string; nama: string; saldo: Rupiah; adaJadwal: boolean; rupiahDibuka?: Rupiah }[];
+  /** minggu terkunci (4 minggu terakhir) yang belum punya satu pun mutasi rekening koran */
+  mingguTerkunciTanpaAktual?: Tanggal[];
   mutasiBelumCocok: { jumlah: number; nilai: Rupiah };
   keluarTerkaitTanpaIzin: { id: string; tanggal: Tanggal; jumlah: Rupiah; keterangan: string }[];
   selPersetujuanDicabut: { barisId: string; barisNama: string; nilai: Rupiah }[];
@@ -51,12 +54,19 @@ export interface PotretGrup {
   hariIni: Tanggal;
   pt: PotretPT[];
   /** selisih saldo antarperusahaan dua sisi; ptA mencatat piutang, ptB mencatat utang */
-  ic: { ptA: string; ptB: string; namaA: string; namaB: string; saldoA: Rupiah; saldoB: Rupiah }[];
+  ic: { ptA: string; ptB: string; namaA: string; namaB: string; saldoA: Rupiah; saldoB: Rupiah; satuSisi?: boolean }[];
   /** ambang rupiah minimum untuk "konfirmasi baris" (bawaan Rp50 jt) */
   ambangKonfirmasi?: Rupiah;
 }
 
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+/** FNV-1a 32-bit: kunci tidak bertabrakan walau slug sama (P4 #2). */
+function hash(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16).padStart(8, '0');
+}
+const kunciNama = (s: string) => `${slug(s)}-${hash(s.trim().toLowerCase())}`;
 
 export function bangkitkanPekerjaan(p: PotretGrup): Pekerjaan[] {
   const out: Pekerjaan[] = [];
@@ -92,16 +102,19 @@ export function bangkitkanPekerjaan(p: PotretGrup): Pekerjaan[] {
         const lewat = b.h31_60 + b.h61_90 + b.h90Lebih + (x.ambangAgingHari < 30 ? b.h1_30 : 0);
         if (lewat <= 0) continue;
         out.push({
-          kunci: `tagih:${x.ptId}:${slug(b.namaCustomer)}`, ptId: x.ptId, jenis: 'tagih',
+          kunci: `tagih:${x.ptId}:${kunciNama(b.namaCustomer)}`, ptId: x.ptId, jenis: 'tagih',
           judul: `Tagih ${b.namaCustomer} untuk ${x.nama}`,
-          rincian: `piutang tertua ${b.umurTertua} hari (ambang ${x.ambangAgingHari}); ${rpRingkas(lewat)} lewat ambang`,
+          rincian: `piutang tertua ${b.umurTertua} hari (ambang ${x.ambangAgingHari}); ${rpRingkas(lewat)} di ember lewat ambang; aging per ${x.aging.tanggal ?? '-'}`,
           rupiahDibuka: lewat, tenggat: t(3),
         });
       }
     }
-    // 3. gerbang gagal
+    // 3. gerbang gagal — tidak dibangkitkan bila pekerjaan spesifik untuk sebab yang sama sudah ada (P4 #7)
+    const spesifik: Record<string, JenisOtomatis> = { g1_rekening_koran: 'saldo_basi', g2_aktual_cocok: 'cocokkan_mutasi', g3_tanpa_keluar_terkait: 'keluar_terkait', g4_aging_ar: 'aging_basi' };
     for (const g of x.gerbang) {
       if (g.lulus) continue;
+      const j = spesifik[g.kode];
+      if (j && out.some((o) => o.ptId === x.ptId && o.jenis === j)) continue;
       out.push({
         kunci: `gerbang:${x.ptId}:${g.kode}`, ptId: x.ptId, jenis: 'gerbang', judul: `Lengkapi gerbang: ${NAMA_GERBANG[g.kode]} — ${x.nama}`,
         rincian: g.rincian, rupiahDibuka: x.usulanPending, tenggat: t(2),
@@ -112,7 +125,14 @@ export function bangkitkanPekerjaan(p: PotretGrup): Pekerjaan[] {
       if (f.adaJadwal || f.saldo <= 0) continue;
       out.push({
         kunci: `jadwal_fasilitas:${x.ptId}:${f.id}`, ptId: x.ptId, jenis: 'jadwal_fasilitas', judul: `Minta jadwal cicilan ${f.nama} — ${x.nama}`,
-        rincian: 'fasilitas tanpa jadwal pokok/bunga; grid memakai tebakan', rupiahDibuka: f.saldo, tenggat: t(7),
+        rincian: `saldo ${rpRingkas(f.saldo)} tanpa jadwal pokok/bunga ke depan; grid memakai tebakan`, rupiahDibuka: f.rupiahDibuka ?? f.saldo, tenggat: t(7),
+      });
+    }
+    // 4b. minggu terkunci tanpa satu pun aktual (gulir mengunci tanpa rekening koran) (P4 #14)
+    for (const m of x.mingguTerkunciTanpaAktual ?? []) {
+      out.push({
+        kunci: `aktual_kosong:${x.ptId}:${m}`, ptId: x.ptId, jenis: 'aktual_kosong', judul: `Impor rekening koran minggu ${labelTanggal(m)} — ${x.nama}`,
+        rincian: 'minggu sudah dikunci tetapi belum ada mutasi; grid memakai aktual nol untuk minggu itu', rupiahDibuka: 0, tenggat: t(2),
       });
     }
     // 5. mutasi belum cocok
@@ -186,7 +206,8 @@ export function bangkitkanPekerjaan(p: PotretGrup): Pekerjaan[] {
     out.push({
       kunci: `rekon_ic:${[r.ptA, r.ptB].sort().join('-')}`, ptId: null, jenis: 'rekon_ic',
       judul: `Rekon ${r.namaA}–${r.namaB}`,
-      rincian: `dua sisi berselisih ${rpRingkas(Math.abs(selisih))}`, rupiahDibuka: Math.abs(selisih), tenggat: t(7),
+      rincian: r.satuSisi ? `${r.namaB} belum mencatat saldo lawan ${r.namaA} (${rpRingkas(Math.abs(r.saldoA))} di sisi ${r.namaA})` : `dua sisi berselisih ${rpRingkas(Math.abs(selisih))}`,
+      rupiahDibuka: Math.abs(selisih), tenggat: t(7),
     });
   }
   // kunci unik (jaga-jaga) + urut rupiah dibuka

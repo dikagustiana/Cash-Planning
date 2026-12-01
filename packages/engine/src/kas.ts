@@ -126,6 +126,27 @@ export function hitungKasPT(input: InputKasPT): HasilKasPT {
   const terkunci = new Set(input.mingguTerkunci);
   pastikanRupiah(input.saldoMinimum, 'saldoMinimum');
 
+  const statusMinggu: StatusMinggu[] = minggu.map((m) => {
+    if (terkunci.has(m)) return 'terkunci';
+    const h = keHari(m);
+    if (hariIni >= h + 7) return 'lewat';
+    if (hariIni >= h) return 'berjalan';
+    return 'depan';
+  });
+  statusMinggu.forEach((s, i) => {
+    if (s === 'lewat') peringatan.push(`minggu ${minggu[i]} sudah lewat tapi belum dikunci`);
+  });
+  const iTerbuka = statusMinggu.findIndex((s) => s !== 'terkunci');
+  /** Indeks minggu untuk komitmen Dana Pusat: yang lewat jadwal / jatuh di minggu terkunci digeser ke minggu terbuka pertama. */
+  const mingguKomitmen = (t: Tanggal, apa: string): number | null => {
+    const i = indeksMinggu(input.w1, t);
+    if (i >= n) return null;
+    if (i >= 0 && statusMinggu[i] !== 'terkunci') return i;
+    if (iTerbuka < 0) return null;
+    peringatan.push(`${apa} bertanggal ${t} belum terjadi; digeser ke W${iTerbuka + 1}`);
+    return iTerbuka;
+  };
+
   // ---- baris (termasuk sintetis) ----
   const baris: Baris[] = [...input.baris];
   const idBaris = new Map(baris.map((b) => [b.id, b]));
@@ -152,10 +173,25 @@ export function hitungKasPT(input: InputKasPT): HasilKasPT {
   };
   let adaBelumMasuk = false;
   let adaBelumKeluar = false;
+  const idMutasi = new Set<string>();
+  const danaSebelumW1 = new Map<string, { tanggal: Tanggal; v: Rupiah }[]>();
   for (const m of input.mutasi) {
     pastikanRupiah(m.jumlah, 'jumlah mutasi');
+    if (m.id) {
+      if (idMutasi.has(m.id)) throw new Error(`mutasi ganda: ${m.id}`);
+      idMutasi.add(m.id);
+    }
     const h = keHari(m.tanggal);
-    if (h < w1Hari || h >= akhirHari) continue;
+    if (h < w1Hari) {
+      const b0 = m.barisId ? idBaris.get(m.barisId) : undefined;
+      if (b0 && (b0.kelompok === 'dana_pusat_masuk' || b0.kelompok === 'dana_pusat_kembali')) {
+        const a = danaSebelumW1.get(b0.id) ?? [];
+        a.push({ tanggal: m.tanggal, v: b0.arah === 'masuk' ? m.jumlah : -m.jumlah });
+        danaSebelumW1.set(b0.id, a);
+      }
+      continue;
+    }
+    if (h >= akhirHari) continue;
     const i = Math.floor((h - w1Hari) / 7);
     const b = m.barisId ? idBaris.get(m.barisId) : undefined;
     if (m.barisId && !b) peringatan.push(`mutasi ${m.id ?? m.tanggal} menunjuk baris tidak dikenal; dianggap belum dikategorikan`);
@@ -168,6 +204,10 @@ export function hitungKasPT(input: InputKasPT): HasilKasPT {
       adaBelumKeluar = true;
       tambahAktual(ID_BELUM_KELUAR, i, -m.jumlah);
     }
+  }
+  if (adaBelumMasuk) {
+    const t = (aktual.get(ID_BELUM_MASUK) ?? []).reduce((x, y) => x + y, 0);
+    peringatan.push(`masuk belum dikategorikan Rp${t.toLocaleString('id-ID')}: bisa jadi bagian rencana masuk (dihitung dua kali di lintasan dasar)`);
   }
   if (adaBelumMasuk) baris.push({ id: ID_BELUM_MASUK, kode: 'BELUM_MASUK', nama: 'Masuk belum dikategorikan', arah: 'masuk', kelompok: 'lainnya', prioritas: 99 });
   if (adaBelumKeluar) baris.push({ id: ID_BELUM_KELUAR, kode: 'BELUM_KELUAR', nama: 'Keluar belum dikategorikan', arah: 'keluar', kelompok: 'lainnya', prioritas: 99 });
@@ -212,12 +252,16 @@ export function hitungKasPT(input: InputKasPT): HasilKasPT {
   }
 
   // Pencairan Dana Pusat -> baris masuk (dua sisi: buku Pusat memakai data yang sama).
+  // Waktu = tanggal keluar nyata bila ada, selain itu minggu rencana.
+  let tanggalDanaPertama: Tanggal | null = null;
   for (const c of input.pencairan ?? []) {
     if (c.ptId !== input.ptId) continue;
     const ikut = STATUS_KOMITMEN.has(c.status) || (input.sertakanUsulan && c.status === 'diusulkan');
     if (!ikut || !barisDanaMasuk) continue;
-    const i = indeksMinggu(input.w1, c.minggu);
-    if (i < 0 || i >= n) continue;
+    const t = c.tanggalKeluar ?? c.minggu;
+    if (!tanggalDanaPertama || t < tanggalDanaPertama) tanggalDanaPertama = t;
+    const i = mingguKomitmen(t, `pencairan ${c.status}`);
+    if (i === null) continue;
     const k: Keyakinan = c.status === 'diusulkan' ? 'C' : c.status === 'disetujui' ? 'B' : 'A';
     // Pencairan tidak diberi pita: jumlahnya pasti bila terjadi.
     setRen(barisDanaMasuk.id, i, { nilai: c.jumlah, rendah: c.jumlah, tinggi: c.jumlah, keyakinan: k, asal: 'kontrak', catatan: `pencairan ${c.status}` }, true);
@@ -227,25 +271,35 @@ export function hitungKasPT(input: InputKasPT): HasilKasPT {
       if (v > 0 && i < n) setRen(barisDanaMasuk!.id, i, { nilai: v, rendah: v, tinggi: v, keyakinan: 'C', asal: 'tebakan', catatan: 'injeksi Lab' }, true);
     });
   }
+  // Jadwal kembali: hanya sisa yang belum diterima Pusat.
   for (const r of input.kembali ?? []) {
-    if (r.ptId !== input.ptId || !barisDanaKembali) continue;
-    const i = indeksMinggu(input.w1, r.tanggal);
-    if (i < 0 || i >= n) continue;
-    const v = r.pokok + r.bunga;
-    setRen(barisDanaKembali.id, i, { nilai: v, rendah: v, tinggi: v, keyakinan: 'B', asal: 'kontrak', catatan: 'jadwal kembali' }, true);
+    if (r.ptId !== input.ptId || !barisDanaKembali || r.status === 'diterima_pusat') continue;
+    const v = r.pokok + r.bunga - (r.pokokDiterima ?? 0) - (r.bungaDiterima ?? 0);
+    if (v <= 0) continue;
+    if (!tanggalDanaPertama || r.tanggal < tanggalDanaPertama) tanggalDanaPertama = r.tanggal;
+    const i = mingguKomitmen(r.tanggal, 'pengembalian ke Dana Pusat');
+    if (i === null) continue;
+    setRen(barisDanaKembali.id, i, { nilai: v, rendah: v, tinggi: v, keyakinan: 'B', asal: 'kontrak', catatan: 'jadwal kembali (sisa)' }, true);
+  }
+  // Netting Dana Pusat: aktual di baris Dana Pusat (minggu mana pun, termasuk sesudah pencairan dan
+  // sebelum W1) mengurangi rencana paling awal lebih dulu — tidak pernah dihitung dua kali.
+  const sisaDana = new Map<string, Rupiah[]>();
+  for (const id of [barisDanaMasuk?.id, barisDanaKembali?.id]) {
+    if (!id) continue;
+    const ren = rencana.get(id) ?? [];
+    let kolam = (aktual.get(id) ?? []).reduce((t, x) => t + x, 0)
+      + (danaSebelumW1.get(id) ?? []).filter((x) => tanggalDanaPertama !== null && x.tanggal >= tanggalDanaPertama).reduce((t, x) => t + x.v, 0);
+    const sisa = minggu.map((_, i) => {
+      const r = ren[i];
+      if (!r) return 0;
+      const pakai = Math.max(0, Math.min(r.nilai, kolam));
+      kolam -= pakai;
+      return r.nilai - pakai;
+    });
+    sisaDana.set(id, sisa);
   }
 
   // ---- gabung rencana + aktual ----
-  const statusMinggu: StatusMinggu[] = minggu.map((m) => {
-    if (terkunci.has(m)) return 'terkunci';
-    const h = keHari(m);
-    if (hariIni >= h + 7) return 'lewat';
-    if (hariIni >= h) return 'berjalan';
-    return 'depan';
-  });
-  statusMinggu.forEach((s, i) => {
-    if (s === 'lewat') peringatan.push(`minggu ${minggu[i]} sudah lewat tapi belum dikunci`);
-  });
 
   const hasilBaris: BarisHasil[] = baris.map((b) => {
     const ren = rencana.get(b.id) ?? [];
@@ -256,8 +310,17 @@ export function hitungKasPT(input: InputKasPT): HasilKasPT {
       if (statusMinggu[i] === 'terkunci') {
         return { nilai: a, rendah: a, tinggi: a, keyakinan: 'A', asal: 'aktual', rencana: r?.nilai ?? null, aktual: a, status: 'aktual' };
       }
+      const sd = sisaDana.get(b.id);
+      if (sd) {
+        const v = a + sd[i]!;
+        if (!r && a === 0) return { nilai: 0, rendah: 0, tinggi: 0, keyakinan: 'A', asal: 'aktual', rencana: null, aktual: 0, status: 'kosong' };
+        return { nilai: v, rendah: v, tinggi: v, keyakinan: r?.keyakinan ?? 'A', asal: r?.asal ?? 'aktual', rencana: r?.nilai ?? null, aktual: a, status: a !== 0 ? 'sebagian' : 'rencana', catatan: r?.catatan };
+      }
       if (!r) {
         if (a === 0) return { nilai: 0, rendah: 0, tinggi: 0, keyakinan: 'A', asal: 'aktual', rencana: null, aktual: 0, status: 'kosong' };
+        // Masuk belum dikategorikan di minggu terbuka: lintasan pesimis menganggapnya bagian dari
+        // penerimaan yang sudah direncanakan (bukan tambahan), supaya batas bawah tetap jujur.
+        if (b.id === ID_BELUM_MASUK) return { nilai: a, rendah: 0, tinggi: a, keyakinan: 'C', asal: 'aktual', rencana: null, aktual: a, status: 'sebagian', catatan: 'pesimis: dianggap bagian dari rencana masuk' };
         return { nilai: a, rendah: a, tinggi: a, keyakinan: 'A', asal: 'aktual', rencana: null, aktual: a, status: 'sebagian' };
       }
       const tambah = (p: Rupiah) => a + Math.max(0, p - a);
@@ -302,7 +365,7 @@ export function hitungKasPT(input: InputKasPT): HasilKasPT {
     const umur = hariIni - jh;
     saldoAwalRinci.push({
       rekeningId: s.rekeningId, nama: s.nama, bank: s.bank, tanggalJangkar: s.tanggal, saldoJangkar: s.saldo,
-      status: s.status, saldoW1: v, basi: umur > HARI_BASI || s.status !== 'rekening_koran', umurHari: umur,
+      status: s.status, saldoW1: v, basi: umur > HARI_BASI || (s.status !== 'rekening_koran' && s.bank !== 'KAS'), umurHari: umur,
     });
   }
   for (const rek of mutasiPerRek.keys()) {
@@ -461,38 +524,46 @@ export function hitungPusat(input: InputPusat): HasilPusat {
   const w1 = keHari(input.w1);
   const komit = input.pencairan.filter((c) => STATUS_KOMITMEN.has(c.status));
   const iOf = (t: Tanggal) => Math.floor((keHari(t) - w1) / 7);
+  const sudahKeluar = (c: Pencairan) => c.status === 'dicatat_keluar' || c.status === 'diterima_pt';
+  const tKeluar = (c: Pencairan) => c.tanggalKeluar ?? c.minggu;
+  /** minggu keluar: yang sudah keluar memakai tanggal nyata; yang disetujui tapi lewat jadwal digeser ke W1 */
+  const iKeluar = (c: Pencairan) => (sudahKeluar(c) ? iOf(tKeluar(c)) : Math.max(0, iOf(c.minggu)));
+  const diterima = (k: Kembali) => (k.pokokDiterima ?? 0) + (k.bungaDiterima ?? 0);
+  const sisaKembali = (k: Kembali) => (k.status === 'diterima_pusat' ? 0 : Math.max(0, k.pokok + k.bunga - diterima(k)));
 
   let saldoAwal = 0;
   for (const s of input.setoran) if (iOf(s.tanggal) < 0) saldoAwal += s.jumlah;
-  for (const c of komit) if (iOf(c.minggu) < 0) saldoAwal -= c.jumlah;
-  for (const k of input.kembali) if (iOf(k.tanggal) < 0 && k.status === 'diterima_pusat') saldoAwal += k.pokok + k.bunga;
+  for (const c of komit) if (sudahKeluar(c) && iOf(tKeluar(c)) < 0) saldoAwal -= c.jumlah;
+  for (const k of input.kembali) if (k.tanggalDiterima && iOf(k.tanggalDiterima) < 0) saldoAwal += diterima(k);
 
   const mingguan: MingguPusat[] = [];
   let saldo = saldoAwal;
   for (let i = 0; i < n; i++) {
     const setoran = input.setoran.filter((s) => iOf(s.tanggal) === i).reduce((t, s) => t + s.jumlah, 0);
-    const keluar = komit.filter((c) => iOf(c.minggu) === i).reduce((t, c) => t + c.jumlah, 0);
-    const usulan = input.pencairan.filter((c) => c.status === 'diusulkan' && iOf(c.minggu) === i).reduce((t, c) => t + c.jumlah, 0);
-    const masukKembali = input.kembali.filter((k) => iOf(k.tanggal) === i).reduce((t, k) => t + k.pokok + k.bunga, 0);
+    const keluar = komit.filter((c) => iKeluar(c) === i).reduce((t, c) => t + c.jumlah, 0);
+    const usulan = input.pencairan.filter((c) => c.status === 'diusulkan' && Math.max(0, iOf(c.minggu)) === i).reduce((t, c) => t + c.jumlah, 0);
+    const masukKembali = input.kembali.reduce((t, k) => t
+      + (k.tanggalDiterima && iOf(k.tanggalDiterima) === i ? diterima(k) : 0)
+      + (Math.max(0, iOf(k.tanggal)) === i ? sisaKembali(k) : 0), 0);
     saldo = saldo + setoran - keluar + masukKembali;
     const akhirMinggu = tambahHari(minggu[i]!, 6);
     const cad = cadanganEfektif(input, akhirMinggu);
-    const komitSesudah = komit.filter((c) => iOf(c.minggu) > i).reduce((t, c) => t + c.jumlah, 0);
+    const komitSesudah = komit.filter((c) => iKeluar(c) > i).reduce((t, c) => t + c.jumlah, 0);
     mingguan.push({ minggu: minggu[i]!, setoran, keluar, usulan, masukKembali, saldoAkhir: saldo, cadangan: cad, tersedia: saldo - cad - komitSesudah });
   }
 
+  // "Sekarang" — sama persis dengan SQL privat.hitung_pusat (kembali = yang benar-benar diterima).
   const setoranT = input.setoran.reduce((t, s) => t + s.jumlah, 0);
   const komitmen = komit.reduce((t, c) => t + c.jumlah, 0);
-  const keluarT = input.pencairan.filter((c) => c.status === 'dicatat_keluar' || c.status === 'diterima_pt').reduce((t, c) => t + c.jumlah, 0);
-  const kembaliT = input.kembali.filter((k) => k.status === 'diterima_pusat').reduce((t, k) => t + k.pokok + k.bunga, 0);
+  const keluarT = input.pencairan.filter(sudahKeluar).reduce((t, c) => t + c.jumlah, 0);
+  const kembaliT = input.kembali.reduce((t, k) => t + diterima(k), 0);
   const cad = cadanganEfektif(input, input.hariIni);
   const utangPT: Record<string, Rupiah> = {};
   for (const c of input.pencairan) {
-    if (c.status !== 'dicatat_keluar' && c.status !== 'diterima_pt') continue;
-    if (c.bentuk === 'setoran_modal') continue;
+    if (!sudahKeluar(c) || c.bentuk === 'setoran_modal') continue;
     utangPT[c.ptId] = (utangPT[c.ptId] ?? 0) + c.jumlah;
   }
-  for (const k of input.kembali) if (k.status === 'diterima_pusat') utangPT[k.ptId] = (utangPT[k.ptId] ?? 0) - k.pokok;
+  for (const k of input.kembali) if (k.pokokDiterima) utangPT[k.ptId] = (utangPT[k.ptId] ?? 0) - k.pokokDiterima;
 
   return {
     minggu, saldoAwal, mingguan, utangPT,
