@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
     "test": "vitest run",
-    "seed": "vitest run test/seed.test.ts && node --experimental-strip-types alat-seed.ts"
+    "seed": "vitest run test/seed.test.ts"
   },
   "dependencies": {
     "@kas/engine": "workspace:*"

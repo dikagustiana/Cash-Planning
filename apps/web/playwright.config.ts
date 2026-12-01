@@ -1,0 +1,18 @@
+import { defineConfig } from '@playwright/test';
+// Uji layar memakai MODE DEMO (data REKAAN di memori, tanpa Supabase).
+export default defineConfig({
+  testDir: './uji',
+  timeout: 60_000,
+  fullyParallel: false,
+  workers: 1,
+  retries: process.env.CI ? 1 : 0,
+  reporter: [['list']],
+  use: { baseURL: 'http://localhost:3100', viewport: { width: 1440, height: 900 } },
+  webServer: {
+    command: 'pnpm build && pnpm exec next start -p 3100',
+    url: 'http://localhost:3100/masuk',
+    timeout: 240_000,
+    reuseExistingServer: !process.env.CI,
+    env: { KAS_MODE: 'demo', NEXT_PUBLIC_SUPABASE_URL: '', NEXT_PUBLIC_SUPABASE_ANON_KEY: '' },
+  },
+});
