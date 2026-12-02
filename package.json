@@ -1,0 +1,14 @@
+{
+  "name": "kas-grup",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint && node alat/pindai.mjs",
+    "test": "pnpm -r test",
+    "test:db": "pnpm --filter @kas/db-uji test",
+    "test:e2e": "pnpm --filter @kas/web test:e2e",
+    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e"
+  },
+  "engines": { "node": ">=20" }
+}

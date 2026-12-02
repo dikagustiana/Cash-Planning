@@ -1,0 +1,15 @@
+node_modules
+.next
+.next-*
+dist
+coverage
+*.tsbuildinfo
+.env
+.env.local
+.env.*.local
+alat/larangan.txt
+test-results
+playwright-report
+.DS_Store
+FAKTA-AWAL-LOKAL.md
+paket-asli*

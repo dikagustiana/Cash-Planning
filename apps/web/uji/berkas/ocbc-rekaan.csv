@@ -1,0 +1,8 @@
+OCBC Velocity - Account Activity (REKAAN)
+Account Number : 0000000888
+Period : 07 Dec 2026 - 13 Dec 2026
+
+Transaction Date,Value Date,Description,Cheque No,Debit,Credit,Balance
+,,Opening Balance,,,,"8,000,000.00"
+08 Dec 2026,08 Dec 2026,TRF MASUK PT REKAAN SEJAHTERA,,,"4,000,000.00","12,000,000.00"
+09 Dec 2026,09 Dec 2026,BAYAR VENDOR TOKO CONTOH,,"1,250,000.00",,"10,750,000.00"

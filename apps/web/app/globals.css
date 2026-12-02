@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+/* Token warna Kas Grup — padat keuangan, terang & gelap. */
+:root {
+  --latar: #f6f7f9;
+  --panel: #ffffff;
+  --panel-2: #f1f3f6;
+  --garis: #dfe3e8;
+  --teks: #15191f;
+  --teks-2: #5b6573;
+  --aksen: #1f5fbf;
+  --aksen-lembut: #e6eefb;
+  --hijau: #1b7f4b;
+  --hijau-lembut: #e3f4ea;
+  --kuning: #a86b00;
+  --kuning-lembut: #fdf1d8;
+  --merah: #c0352b;
+  --merah-lembut: #fbe5e3;
+  --abu: #8a94a3;
+  --ky-a: transparent;
+  --ky-b: #f4f6fb;
+  --ky-c: #fff6e5;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --latar: #0f1216; --panel: #161a20; --panel-2: #1c2129; --garis: #2a313b; --teks: #e7eaee; --teks-2: #98a2b0;
+    --aksen: #6aa1ff; --aksen-lembut: #1a2a44; --hijau: #4cc38a; --hijau-lembut: #12291e; --kuning: #e2a93b; --kuning-lembut: #2e2410;
+    --merah: #ff7b70; --merah-lembut: #3a1715; --abu: #6b7584; --ky-b: #1a1f27; --ky-c: #2a2214; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --latar: #0f1216; --panel: #161a20; --panel-2: #1c2129; --garis: #2a313b; --teks: #e7eaee; --teks-2: #98a2b0;
+  --aksen: #6aa1ff; --aksen-lembut: #1a2a44; --hijau: #4cc38a; --hijau-lembut: #12291e; --kuning: #e2a93b; --kuning-lembut: #2e2410;
+  --merah: #ff7b70; --merah-lembut: #3a1715; --abu: #6b7584; --ky-b: #1a1f27; --ky-c: #2a2214; color-scheme: dark;
+}
+
+html, body { background: var(--latar); color: var(--teks); }
+body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 13px; line-height: 1.4; }
+a { color: var(--aksen); }
+
+.angka, .tabel-uang td.angka, .tabel-uang th.angka { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.panel { background: var(--panel); border: 1px solid var(--garis); border-radius: 8px; }
+.redup { color: var(--teks-2); }
+.judul-bagian { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--teks-2); font-weight: 600; }
+
+.tabel-uang { border-collapse: separate; border-spacing: 0; width: 100%; }
+.tabel-uang th { position: sticky; top: 0; background: var(--panel-2); color: var(--teks-2); font-weight: 600; font-size: 11px; padding: 4px 6px; border-bottom: 1px solid var(--garis); text-align: left; white-space: nowrap; z-index: 1; }
+.tabel-uang td { padding: 3px 6px; border-bottom: 1px solid var(--garis); white-space: nowrap; }
+.tabel-uang tr.jumlah td { font-weight: 600; background: var(--panel-2); }
+.tabel-uang tr.saldo td { font-weight: 700; }
+.tabel-uang td.lekat, .tabel-uang th.lekat { position: sticky; left: 0; background: var(--panel); z-index: 2; }
+.tabel-uang th.lekat { background: var(--panel-2); z-index: 3; }
+.negatif { color: var(--merah); }
+
+.ky-A { background: var(--ky-a); }
+.ky-B { background: var(--ky-b); }
+.ky-C { background: var(--ky-c); background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(168,107,0,.07) 6px 8px); }
+.sel-aktual { color: var(--teks-2); background: var(--panel-2); }
+
+.lencana { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; height: 18px; border-radius: 9px; font-size: 11px; font-weight: 600; border: 1px solid var(--garis); white-space: nowrap; }
+.lencana-hijau { background: var(--hijau-lembut); color: var(--hijau); border-color: transparent; }
+.lencana-kuning { background: var(--kuning-lembut); color: var(--kuning); border-color: transparent; }
+.lencana-merah { background: var(--merah-lembut); color: var(--merah); border-color: transparent; }
+.lencana-aksen { background: var(--aksen-lembut); color: var(--aksen); border-color: transparent; }
+
+.tombol { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--garis); background: var(--panel); color: var(--teks); font-weight: 600; font-size: 12px; cursor: pointer; text-decoration: none; }
+.tombol:hover { background: var(--panel-2); }
+.tombol-utama { background: var(--aksen); color: #fff; border-color: var(--aksen); }
+.tombol-utama:hover { filter: brightness(1.08); background: var(--aksen); }
+.tombol-bahaya { color: var(--merah); }
+.tombol:disabled { opacity: .5; cursor: not-allowed; }
+.isian { height: 28px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--garis); background: var(--panel); color: var(--teks); font-size: 12px; }
+textarea.isian { height: auto; padding: 6px 8px; }
+.isian:focus { outline: 2px solid var(--aksen); outline-offset: -1px; }
+.label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--teks-2); font-weight: 600; }
+
+@media print {
+  .tak-cetak { display: none !important; }
+  body { background: #fff; color: #000; font-size: 11px; }
+  .panel { border-color: #ccc; }
+}
