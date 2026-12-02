@@ -78,7 +78,7 @@ export default async function DanaPusat() {
 
       {pemilik && pusat && (
         <Bagian judul="Cadangan">
-          <div className="grid gap-3 text-xs" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
+          <div className="grid gap-3 text-xs" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))' }}>
             <FormAksi aksi={aturCadangan} idUji="form-atur-cadangan" className="flex flex-wrap items-end gap-2" tombol={<button className="tombol tombol-utama" type="submit">Atur cadangan</button>}>
               <label className="flex flex-col gap-1"><span className="label">Cadangan (jumlah)</span><input name="jumlah" className="isian angka" placeholder="4,5 M" /></label>
               <label className="flex flex-col gap-1"><span className="label">Sampai</span><input name="sampai" type="date" className="isian" defaultValue={isi.pusatPengaturan.cadanganSampai ?? ''} /></label>

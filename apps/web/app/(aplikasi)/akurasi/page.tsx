@@ -43,7 +43,7 @@ export default async function HalamanAkurasi() {
     <div className="flex flex-col gap-3">
       <h1 className="text-lg font-bold">Akurasi rencana</h1>
 
-      <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))' }}>
+      <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(380px, 100%), 1fr))' }}>
         <Bagian judul="Skor per PT" kanan={<UnduhCsv nama="akurasi-per-pt" kolom={['PT', 'n', 'MAPE', 'Bias optimis', 'Skor']} baris={Object.entries(a.perPT).map(([k, s]) => [namaPt(k), s.n, s.mape, s.biasOptimis, s.skor])} />}>
           <div data-testid="skor-pt"><TabelSkor judulKolom="PT" data={a.perPT} nama={namaPt} lalu={a.mingguLalu} /></div>
         </Bagian>

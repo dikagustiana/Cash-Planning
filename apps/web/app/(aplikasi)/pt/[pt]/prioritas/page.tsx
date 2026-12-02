@@ -54,7 +54,7 @@ export default async function Prioritas({ params }: { params: Promise<{ pt: stri
         )}
       </Bagian>
 
-      <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
+      <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))' }}>
         <Bagian judul="Tunda" className="" >
           <dl className="text-xs grid grid-cols-[auto_1fr] gap-x-4 gap-y-1" data-testid="ringkas-tunda">
             <dt className="redup">Total ditunda maksimum</dt><dd className="angka"><Rp n={at.ditundaMaks} ringkas /></dd>

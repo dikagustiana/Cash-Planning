@@ -60,7 +60,7 @@ export default async function Ringkasan({ params }: { params: Promise<{ pt: stri
         <StripMinggu mingguan={kas.mingguan} />
         <GrafikSaldo titik={kas.mingguan.map((m) => ({ minggu: m.minggu, ...m.saldoAkhir }))} minimum={x.pt.saldoMinimum} tinggi={150} label={x.pt.nama} />
 
-        <table className="tabel-uang" data-testid="ringkasan-tabel">
+        <div className="overflow-x-auto"><table className="tabel-uang" data-testid="ringkasan-tabel">
           <thead><tr><th>Minggu</th><th className="angka">Masuk</th><th className="angka">Keluar</th><th className="angka">Saldo dasar</th><th className="angka">Saldo pesimis</th></tr></thead>
           <tbody>
             {kas.mingguan.map((m, i) => (
@@ -73,7 +73,7 @@ export default async function Ringkasan({ params }: { params: Promise<{ pt: stri
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
 
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
           <section>
