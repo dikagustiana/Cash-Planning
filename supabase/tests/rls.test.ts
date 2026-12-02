@@ -114,7 +114,7 @@ beforeAll(async () => {
   insert into fasilitas (pt_id, jenis, nama, saldo) values ('WINATA','bank_ki','KI REKAAN', 5000);
   insert into pekerjaan (pt_id, kunci, jenis, judul, asal) values ('WINATA','k:win','manual','Kerja WINATA','manual'), ('GJP','k:gjp','manual','Kerja GJP','manual');
   insert into ic_saldo (pt_id, lawan_id, tanggal, saldo) values ('WINATA','${ID.terkait}','2026-06-30', 99);
-  insert into storage.objects (bucket_id, name) values ('bukti','GJP/a.pdf'),('bukti','WINATA/b.pdf'),('bukti','PUSAT/c.pdf');
+  insert into storage.objects (bucket_id, name) values ('bukti','GJP/a.pdf'),('bukti','WINATA/b.pdf'),('bukti','PUSAT/c.pdf'),('bukti','PUSAT/tf.pdf');
   `;
   await admin(sql);
   // Pusat: setoran 10.000 lewat fungsi sebagai pemilik (dan cadangan 3.000 sampai 30 hari lagi)
@@ -522,6 +522,16 @@ describe('gulir membawa sisa minggu yang dikunci (P2 #7)', () => {
     expect(h.g.dibawa).toBe(1);
     expect(h.s.nilai).toBe('400');
     expect(h.s.keyakinan).toBe('C');
+  });
+});
+
+describe('pemasangan (P5 #4)', () => {
+  it('Pemilik boleh membuat PT baru; keuangan PT tidak', async () => {
+    expect(await ditolak(U.keuGJP, `insert into pt (id, nama) values ('BARU','Baru REKAAN')`)).toMatch(/row-level security/);
+    await sebagai(U.pemilik, (q) => q(`insert into pt (id, nama) values ('BARU','Baru REKAAN')`));
+  });
+  it('setoran Dana Pusat hanya Pemilik', async () => {
+    expect(await ditolak(U.kontroler, `select setor_pusat(current_date, 5, 'uji REKAAN')`)).toMatch(/hanya Pemilik/);
   });
 });
 

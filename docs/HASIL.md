@@ -7,9 +7,9 @@ Bukti uji untuk PR draf. Semua angka dan nama di repo adalah REKAAN. Keluaran di
 | Rangkaian | Perintah | Sebelum → sesudah | Keterangan |
 | --- | --- | --- | --- |
 | Mesin kas (`packages/engine`) | `pnpm --filter @kas/engine test` | 143 (sebelum perbaikan P2) → 154 → **157 lulus** | +11 uji untuk P2/P4; +3 uji P5 #1 (pencairan yang sudah tercakup saldo bank) |
-| Skema + RLS di Postgres 16 sungguhan | `pnpm test:db` | 58 (sebelum perbaikan P3/P4) → 66 → **67 lulus** | +8 uji P3/P4; +1 uji P5 #3 (jadwal kembali sesudah bayar sebagian); dijalankan sebagai `authenticated`, `anon`, `service_role` |
+| Skema + RLS di Postgres 16 sungguhan | `pnpm test:db` | 58 (sebelum perbaikan P3/P4) → 66 → 67 → **69 lulus** | +8 uji P3/P4; +1 uji P5 #3 (jadwal kembali sesudah bayar sebagian); +2 uji P5 #4 (Pemilik membuat PT, setoran hanya Pemilik); dijalankan sebagai `authenticated`, `anon`, `service_role` |
 | Data REKAAN & seed (`packages/data`) | `pnpm --filter @kas/data test` | **40 lulus** | termasuk identitas konsolidasi: saldo PT + Pusat = konsolidasi + selisih |
-| Web, uji unit (`apps/web`) | `pnpm --filter @kas/web test` | 34 (awal sesi penutup) → **43 lulus** | +5 uji format metrik driver; +3 uji gulir sementara (P5 #2); +1 uji cermin demo P5 #3 |
+| Web, uji unit (`apps/web`) | `pnpm --filter @kas/web test` | 34 (awal sesi penutup) → 43 → **44 lulus** | +5 uji format metrik driver; +3 uji gulir sementara (P5 #2); +1 uji cermin demo P5 #3; +1 uji P5 #4 (setoran & impor PT baru dengan gerbang) |
 | Uji layar (Playwright, mode demo) | `pnpm test:e2e` | 43 (commit b708c2e) → **44 lulus, 1 dilewati** | +1 uji ponsel 390 px untuk 14 halaman; yang dilewati: uji sel aktual di grid, dilewati bila data demo tidak punya sel aktual |
 | Tipe + lint + pemindai | `pnpm typecheck && pnpm lint` | bersih | pemindai: 188 berkas, tanpa rahasia/angka asli |
 | CI GitHub (`pnpm check` + Postgres) | workflow `CI` | gagal → **hijau** | gagal sebelumnya: uji Lab 390 px (+21 px di font CI). Hijau pertama di commit 419b254 |

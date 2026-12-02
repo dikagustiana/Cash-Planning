@@ -2,7 +2,8 @@
  * Paket impor awal: validasi, penerapan (hanya menambah baris baru di akhir array), templat JSON/XLSX.
  * Semua contoh templat REKAAN. Berkas angka asli tidak pernah masuk repo.
  */
-import type { Fasilitas, IsiData, JadwalFasilitas, Kategori, Lawan, PT, Rekening, SaldoAwal, Sel, VersiRencana, Driver, AgingRow, IcSaldo, Pengaturan } from '@kas/data';
+import type { Fasilitas, IsiData, JadwalFasilitas, Kategori, Lawan, PT, Rekening, SaldoAwal, Sel, VersiRencana, Driver, AgingRow, IcSaldo, Pengaturan, GerbangRow, PekerjaanRow } from '@kas/data';
+import { REGISTER_AWAL } from '@kas/data';
 import { seninDari, adalahSenin } from '@kas/engine';
 import { GalatAturan, type PaketAwal, type RingkasanImpor } from './sumber/jenis';
 
@@ -164,6 +165,7 @@ export function terapkanPaket(isi: IsiData, p: PaketAwal, uuid: () => string): R
     pt: [] as PT[], lawan: [] as Lawan[], rekening: [] as Rekening[], saldoAwal: [] as SaldoAwal[], kategori: [] as Kategori[],
     fasilitas: [] as Fasilitas[], jadwalFasilitas: [] as JadwalFasilitas[], versi: [] as VersiRencana[], sel: [] as Sel[],
     driver: [] as Driver[], aging: [] as AgingRow[], icSaldo: [] as IcSaldo[], pengaturan: [] as Pengaturan[],
+    gerbang: [] as GerbangRow[], pekerjaan: [] as PekerjaanRow[],
   };
   const semua = <K extends keyof typeof baru>(k: K): (typeof baru)[K] => [...(isi[k] as (typeof baru)[K]), ...baru[k]] as (typeof baru)[K];
   const tambah = <K extends keyof typeof baru>(k: K, baris: (typeof baru)[K][number]) => { (baru[k] as unknown[]).push(baris); ditambah[k] = (ditambah[k] ?? 0) + 1; };
@@ -175,6 +177,21 @@ export function terapkanPaket(isi: IsiData, p: PaketAwal, uuid: () => string): R
     if (ptAda(x.id)) { lewati(`PT ${x.id}`); continue; }
     const urutan = Math.max(0, ...semua('pt').map((y) => y.urutan)) + 1;
     tambah('pt', { id: x.id, nama: x.nama, saldoMinimum: x.saldoMinimum ?? 0, saldoMinimumOtomatis: false, urutan });
+    // PT baru: gerbang bawaan (docs/KEPUTUSAN.md butir 5) dan register pekerjaan awal (bagian 6) — P5 #4
+    const kodeGerbang: GerbangRow['kode'][] = x.id === 'GASTRON' ? ['g1_rekening_koran', 'g2_aktual_cocok', 'g3_tanpa_keluar_terkait', 'g5_pertanyaan'] : ['g1_rekening_koran', 'g2_aktual_cocok', 'g3_tanpa_keluar_terkait', 'g4_aging_ar'];
+    for (const kode of kodeGerbang) {
+      if (semua('gerbang').some((g) => g.ptId === x.id && g.kode === kode)) continue;
+      tambah('gerbang', { ptId: x.id, kode, aktif: true, parameter: kode === 'g5_pertanyaan' ? { kunci: 'gastron_bridge', pertanyaan: 'Status bridge pemegang saham (masih terutang atau tidak)' } : {} });
+    }
+    const daftar = (REGISTER_AWAL as Record<string, string[]>)[x.id] ?? [];
+    daftar.forEach((judul, i) => {
+      const kunci = `register:${x.id}:${i + 1}`;
+      if (semua('pekerjaan').some((k) => k.kunci === kunci && k.ptId === x.id)) return;
+      tambah('pekerjaan', { id: uuid(), ptId: x.id, kunci, jenis: 'register', judul, rincian: null, kategoriId: null, rupiahDibuka: 0, pic: null, tenggat: null, status: 'terbuka', asal: 'register', buktiPath: null, dibuat: sekarang, ditutup: null });
+    });
+  }
+  if ((p.pt ?? []).length && !semua('pekerjaan').some((k) => k.kunci.startsWith('register:GRUP:'))) {
+    REGISTER_AWAL.GRUP.forEach((judul, i) => tambah('pekerjaan', { id: uuid(), ptId: null, kunci: `register:GRUP:${i + 1}`, jenis: 'register', judul, rincian: null, kategoriId: null, rupiahDibuka: 0, pic: null, tenggat: null, status: 'terbuka', asal: 'register', buktiPath: null, dibuat: sekarang, ditutup: null }));
   }
   const wajibPt = (id: string | null | undefined, jalur: string) => {
     if (id && !ptAda(id)) throw new GalatAturan(`${jalur}: PT '${id}' tidak ada di paket maupun di data`);

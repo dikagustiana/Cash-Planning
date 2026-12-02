@@ -62,6 +62,8 @@ describe('Dana Pusat', () => {
     await expect(sumber(ID_PENGGUNA.pemilik).setujuiPencairan(c.id, versi.id, null)).rejects.toThrow(/gerbang gagal/);
     await sumber(ID_PENGGUNA.pemilik).setujuiPencairan(c.id, versi.id, 'alasan menimpa REKAAN cukup panjang');
     await expect(sumber(ID_PENGGUNA.pemilik).catatKeluarPencairan(c.id, 'GASTRON/x.pdf', null, null)).rejects.toThrow(/PUSAT/);
+    await expect(sumber(ID_PENGGUNA.pemilik).catatKeluarPencairan(c.id, 'PUSAT/tf.pdf', null, null)).rejects.toThrow(/tidak ada di penyimpanan/);
+    await sumber(ID_PENGGUNA.pemilik).unggah('bukti', 'PUSAT/tf.pdf', new Uint8Array([1]), 'application/pdf');
     await sumber(ID_PENGGUNA.pemilik).catatKeluarPencairan(c.id, 'PUSAT/tf.pdf', null, null);
     await expect(sumber(ID_PENGGUNA.keuGJP).terimaPencairan(c.id)).rejects.toBeInstanceOf(GalatAkses);
     await sumber(ID_PENGGUNA.keuGastron).terimaPencairan(c.id);
@@ -141,5 +143,16 @@ describe('jadwal kembali (cermin SQL 0013, P5 #3)', () => {
     // tangan: rencana tersisa 300 + 300 = 600 (bukan 1.200); baris lama ditutup 400/10
     expect(baris.filter((x) => x.status === 'rencana').reduce((t, x) => t + x.pokok - x.pokokDiterima, 0)).toBe(600);
     expect(baris.find((x) => x.id === k.id)).toMatchObject({ pokok: 400, bunga: 10, status: 'diterima_pusat' });
+  });
+});
+
+describe('pemasangan (P5 #4)', () => {
+  it('setoran Dana Pusat hanya Pemilik; impor PT baru membawa gerbang bawaan dan register', async () => {
+    await expect(sumber(ID_PENGGUNA.kontroler).setorPusat('2026-12-07', 5, 'uji')).rejects.toThrow(/hanya Pemilik/);
+    await sumber(ID_PENGGUNA.pemilik).setorPusat('2026-12-07', 1_000, 'setoran uji REKAAN');
+    const r = await sumber(ID_PENGGUNA.pemilik).imporPaketAwal({ versi: 1, pt: [{ id: 'BARU', nama: 'Baru REKAAN' }] });
+    expect(r.ditambah.pt).toBe(1);
+    expect(r.ditambah.gerbang).toBe(4);
+    expect(dataDemo().gerbang.filter((g) => g.ptId === 'BARU').map((g) => g.kode).sort()).toEqual(['g1_rekening_koran', 'g2_aktual_cocok', 'g3_tanpa_keluar_terkait', 'g4_aging_ar']);
   });
 });

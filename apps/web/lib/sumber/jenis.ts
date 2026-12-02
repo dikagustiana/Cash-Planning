@@ -80,6 +80,8 @@ export interface SumberData {
   terimaPencairan(id: string, k?: KonteksPermintaan): Promise<void>;
   aturJadwalKembali(pencairanId: string, jadwal: { tanggal: Tanggal; pokok: Rupiah; bunga: Rupiah }[]): Promise<void>;
   catatKembaliDiterima(kembaliId: string, pokok: Rupiah, bunga: Rupiah, tanggal: Tanggal): Promise<void>;
+  /** Setoran (atau penarikan, jumlah negatif) ke rekening Dana Pusat — hanya Pemilik. */
+  setorPusat(tanggal: Tanggal, jumlah: Rupiah, keterangan: string): Promise<void>;
   aturCadangan(jumlah: Rupiah, sampai: Tanggal): Promise<void>;
   lepasCadangan(jumlah: Rupiah, alasan: string): Promise<void>;
   ajukanKeluarTerkait(i: { ptId: string; lawanId: string; jumlah: Rupiah; mulai: Tanggal; sampai: Tanggal; alasan: string }): Promise<string>;

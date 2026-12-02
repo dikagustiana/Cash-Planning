@@ -11,17 +11,11 @@ Diperbarui mandor (Opus) tiap gelombang.
 6. **Isi `alat/larangan.txt`** di laptop (nama asli yang dilarang masuk repo) dan jalankan `node alat/pindai.mjs`.
 7. Repo: pekerjaan dibangun di `dikagustiana/Cash-Planning` (bukan `kas-grup` — repo itu tidak tersedia di sesi). Pindahkan bila perlu.
 
-## Sebelum produksi (dari tinjauan P5, belum dikerjakan)
-1. **Jalur Supabase ujung-ke-ujung** (P5 #4). Yang harus beres:
-   - Pemilik bisa membuat PT lewat impor awal; sekarang tabel `pt` tidak punya kebijakan insert.
-   - Baris `gerbang` dibuat untuk tiap PT; sekarang hanya ada di seed, jadi tanpa itu gerbang selalu lolos.
-   - Ada layar untuk setoran Dana Pusat (`setor_pusat`).
-   - Register awal bisa dimuat lewat impor.
-   - `muat()` berhalaman memakai urutan kunci.
-   - Uji `SumberSupabase` terhadap Postgres + PostgREST.
-2. Tolak penguncian minggu yang belum lewat (P5 #6). Cek keberadaan berkas bukti transfer (P5 #7). Arus rekening nonaktif (P5 #8).
+## Sebelum produksi
+1. **Uji ujung-ke-ujung `SumberSupabase` terhadap PostgREST + GoTrue** (sisa P5 #4). Skema, RLS, dan fungsi sudah diuji di Postgres sungguhan; lapisan aplikasi Supabase belum dijalankan terhadap tumpukan Supabase lengkap (CI tanpa Docker). Jalankan sekali di proyek Supabase uji sebelum data asli: masuk sebagai Pemilik → impor awal → setor Dana Pusat → impor rekening koran → usul & setujui pencairan.
+2. Sudah ditutup dari daftar P5 sebelumnya: Pemilik membuat PT lewat impor (migrasi 0014), gerbang bawaan + register awal ikut impor PT baru, layar setoran Dana Pusat, `muat()` berurut, minggu belum lewat tidak bisa dikunci (P5 #6), bukti transfer harus ada (P5 #7). Masih terbuka: arus rekening nonaktif (P5 #8, catatan).
 
 ## Keadaan
-Semua gelombang 1–4 dan penutup selesai: mesin 157, RLS 67 (Postgres sungguhan), data 40, web 43, uji layar 44 lulus. Tiga temuan `wajib` P5 sudah ditutup. Tangkapan 1440/390 terang/gelap di `docs/layar/`. Bukti di `docs/HASIL.md`, tabel penutup di `docs/RANCANGAN-LEBIH.md`, nasihat P1–P5 di `docs/NASIHAT.md`.
+Semua gelombang 1–4 dan penutup selesai: mesin 157, RLS 69 (Postgres sungguhan), data 40, web 44, uji layar 44 lulus. Tiga temuan `wajib` P5 sudah ditutup. Tangkapan 1440/390 terang/gelap di `docs/layar/`. Bukti di `docs/HASIL.md`, tabel penutup di `docs/RANCANGAN-LEBIH.md`, nasihat P1–P5 di `docs/NASIHAT.md`.
 
 Cabang: pekerjaan awal di `claude/compassionate-cannon-65ptag` (PR #1); penutup dilanjutkan di `claude/gallant-goldberg-avyxq5` setelah sesi pertama terputus, berbasis commit terakhir cabang itu.

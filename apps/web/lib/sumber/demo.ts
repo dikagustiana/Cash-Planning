@@ -163,6 +163,7 @@ export class SumberDemo implements SumberData {
   async kunciMinggu(ptId: string, minggu: Tanggal) {
     this.wajibTulis(ptId);
     if (seninDari(minggu) !== minggu) throw new GalatAturan('minggu harus Senin');
+    if (tambahHari(minggu, 6) >= this.hariIni()) throw new GalatAturan(`minggu ${minggu} belum lewat; kunci sesudah Minggu ${tambahHari(minggu, 6)}`);
     if (!this.terkunci(ptId, minggu)) { this.d.kunciMinggu.push({ ptId, minggu }); this.audit('kunci_minggu', 'INSERT', ptId, null, { minggu }); }
   }
   async gulir(ptId: string, w1Baru: Tanggal) {
@@ -366,6 +367,7 @@ export class SumberDemo implements SumberData {
     const c = this.pencairan(id);
     if (c.status !== 'disetujui') throw new GalatAturan(`pencairan harus disetujui dulu (status ${c.status})`);
     if (!buktiTransfer?.startsWith('PUSAT/')) throw new GalatAturan('bukti transfer wajib (berkas di folder PUSAT/)');
+    if (!berkas().has(`bukti/${buktiTransfer}`)) throw new GalatAturan(`bukti transfer ${buktiTransfer} tidak ada di penyimpanan bukti`);
     c.buktiTransfer = buktiTransfer; c.buktiPerjanjian = buktiPerjanjian ?? c.buktiPerjanjian; c.tanggalKeluar = tanggal ?? this.hariIni();
     this.peristiwa(c, 'dicatat_keluar', null);
     if (c.bentuk !== 'setoran_modal') {
@@ -414,6 +416,14 @@ export class SumberDemo implements SumberData {
     if (k.pokokDiterima >= k.pokok) k.status = 'diterima_pusat';
     const f = this.d.fasilitas.find((x) => x.pencairanId === k.pencairanId);
     if (f) { f.saldo -= pokok; f.saldoTanggal = tanggal; }
+  }
+  async setorPusat(tanggal: Tanggal, jumlah: Rupiah, keterangan: string) {
+    this.wajibPemilik('mencatat setoran Dana Pusat');
+    if (!Number.isSafeInteger(jumlah) || jumlah === 0) throw new GalatAturan('jumlah setoran harus rupiah bulat bukan nol');
+    if (!keterangan?.trim()) throw new GalatAturan('keterangan setoran wajib');
+    const baris = { id: uuid(), tanggal, jumlah, keterangan };
+    this.d.pusatSetoran.push(baris);
+    this.audit('pusat_setoran', 'INSERT', 'PUSAT', null, baris);
   }
   async aturCadangan(jumlah: Rupiah, sampai: Tanggal) {
     this.wajibPemilik('mengatur cadangan');

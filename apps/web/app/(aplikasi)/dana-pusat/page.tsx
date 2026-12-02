@@ -9,7 +9,7 @@ import { FormAksi } from '@/komponen/FormAksi';
 import { KartuPencairan, NAMA_BENTUK, NAMA_STATUS } from './_komponen/KartuPencairan';
 import { FormUsulan, type OpsiPT } from './_komponen/FormUsulan';
 import { FormTerkait } from './_komponen/FormTerkait';
-import { aturCadangan, lepasCadangan, putuskanTerkait, cabutTerkait } from './aksi';
+import { aturCadangan, lepasCadangan, putuskanTerkait, cabutTerkait, setor } from './aksi';
 
 /** Bentuk & bunga bawaan per PT (docs/KEPUTUSAN.md butir 4). */
 const BAWAAN: Record<string, { bentuk: string; bungaPersen: string }> = {
@@ -76,6 +76,22 @@ export default async function DanaPusat() {
         </Bagian>
       )}
 
+      {pemilik && (
+        <Bagian judul="Setoran ke rekening Dana Pusat">
+          <FormAksi aksi={setor} idUji="form-setor" className="flex flex-wrap items-end gap-2 text-xs" tombol={<button className="tombol tombol-utama" type="submit">Catat setoran</button>}>
+            <label className="flex flex-col gap-1"><span className="label">Tanggal</span><input name="tanggal" type="date" className="isian" /></label>
+            <label className="flex flex-col gap-1"><span className="label">Jumlah (negatif = penarikan)</span><input name="jumlah" className="isian angka" placeholder="15 M" /></label>
+            <label className="flex flex-col gap-1 grow"><span className="label">Keterangan</span><input name="keterangan" className="isian" placeholder="Setoran awal Dana Pusat" /></label>
+          </FormAksi>
+          <div className="overflow-x-auto mt-2"><table className="tabel-uang text-xs" data-testid="riwayat-setoran">
+            <thead><tr><th>Tanggal</th><th className="angka">Jumlah</th><th>Keterangan</th></tr></thead>
+            <tbody>
+              {isi.pusatSetoran.length === 0 && <tr><td colSpan={3} className="redup">Belum ada setoran.</td></tr>}
+              {isi.pusatSetoran.map((x) => <tr key={x.id}><td>{labelTanggal(x.tanggal)}</td><td className="angka"><Rp n={x.jumlah} /></td><td>{x.keterangan}</td></tr>)}
+            </tbody>
+          </table></div>
+        </Bagian>
+      )}
       {pemilik && pusat && (
         <Bagian judul="Cadangan">
           <div className="grid gap-3 text-xs" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))' }}>

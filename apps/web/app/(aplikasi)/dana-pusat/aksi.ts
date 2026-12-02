@@ -165,3 +165,13 @@ export async function cabutTerkait(_p: Prev, fd: FormData): Promise<HasilAksi> {
     return 'Persetujuan dicabut.';
   }, REVALIDASI);
 }
+
+/** Setoran ke rekening Dana Pusat (mis. Rp15 M awal) — hanya Pemilik; penarikan memakai jumlah negatif. */
+export async function setor(_p: Prev, fd: FormData): Promise<HasilAksi> {
+  return jalankan(async (s) => {
+    const ket = teks(fd, 'keterangan');
+    if (ket.length < 3) throw new GalatAturan('Keterangan setoran wajib diisi.');
+    await s.setorPusat(wajibTgl(fd, 'tanggal', 'Tanggal'), wajibRp(fd, 'jumlah', 'Jumlah'), ket);
+    return 'Setoran Dana Pusat dicatat.';
+  }, REVALIDASI);
+}

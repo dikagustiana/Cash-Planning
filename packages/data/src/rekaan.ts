@@ -47,7 +47,7 @@ function mulberry32(a: number): () => number {
 }
 
 /** Daftar register pekerjaan awal (salinan bagian 6 docs/PROMPT-MULAI.md; bukan angka/nama asli). */
-const REGISTER: Record<'GJP' | 'WINATA' | 'GASTRON' | 'GRUP', string[]> = {
+export const REGISTER_AWAL: Record<'GJP' | 'WINATA' | 'GASTRON' | 'GRUP', string[]> = {
   GJP: [
     'Rekening koran terbaru semua rekening (saldo awal masih TB Juni)',
     'Aging AR per customer dari Accurate; tagih piutang lama customer besar',
@@ -608,7 +608,7 @@ export function buatRekaan(): IsiData {
   // ---------------- pekerjaan register ----------------
   const pekerjaan: PekerjaanRow[] = [];
   for (const wilayah of ['GJP', 'WINATA', 'GASTRON', 'GRUP'] as const) {
-    REGISTER[wilayah].forEach((judul, i) => {
+    REGISTER_AWAL[wilayah].forEach((judul, i) => {
       pekerjaan.push({
         id: uid('a'), ptId: wilayah === 'GRUP' ? null : wilayah, kunci: `register:${wilayah}:${i + 1}`, jenis: 'register', judul, rincian: null, kategoriId: null,
         rupiahDibuka: 0, pic: null, tenggat: null, status: 'terbuka', asal: 'register', buktiPath: null, dibuat: '2026-12-01T08:00:00+07:00', ditutup: null,

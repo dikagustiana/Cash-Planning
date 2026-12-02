@@ -38,8 +38,15 @@ export class SumberSupabase implements SumberData {
 
   private async semua<T>(tabel: string): Promise<T[]> {
     const out: T[] = [];
+    // urutan stabil menurut kunci utama: halaman tidak menggandakan/melewatkan baris (P2 #5)
+    const URUT: Record<string, string[]> = {
+      anggota: ['user_id'], anggota_pt: ['user_id', 'pt_id'], sel: ['versi_id', 'kategori_id', 'minggu'], kunci_minggu: ['pt_id', 'minggu'],
+      jadwal_fasilitas: ['fasilitas_id', 'tanggal'], gerbang: ['pt_id', 'kode'], pencairan_rahasia: ['peristiwa_id'], persetujuan_rahasia: ['persetujuan_id'],
+    };
     for (let dari = 0; ; dari += 1000) {
-      const { data, error } = await this.sb.from(tabel).select('*').range(dari, dari + 999);
+      let q = this.sb.from(tabel).select('*');
+      for (const k of URUT[tabel] ?? ['id']) q = q.order(k, { ascending: true });
+      const { data, error } = await q.range(dari, dari + 999);
       galat(error);
       out.push(...(data ?? []).map((r) => camel<T>(r)));
       if (!data || data.length < 1000) break;
@@ -198,6 +205,7 @@ export class SumberSupabase implements SumberData {
   async terimaPencairan(id: string, k?: KonteksPermintaan) { await this.rpc('terima_pencairan', { p_id: id, p_dari_mana: this.dm(k) }); }
   async aturJadwalKembali(pencairanId: string, jadwal: { tanggal: Tanggal; pokok: Rupiah; bunga: Rupiah }[]) { await this.rpc('atur_jadwal_kembali', { p_pencairan: pencairanId, p_jadwal: jadwal }); }
   async catatKembaliDiterima(kembaliId: string, pokok: Rupiah, bunga: Rupiah, tanggal: Tanggal) { await this.rpc('catat_kembali_diterima', { p_kembali_id: kembaliId, p_pokok: pokok, p_bunga: bunga, p_tanggal: tanggal }); }
+  async setorPusat(tanggal: Tanggal, jumlah: Rupiah, keterangan: string) { await this.rpc('setor_pusat', { p_tanggal: tanggal, p_jumlah: jumlah, p_keterangan: keterangan }); }
   async aturCadangan(jumlah: Rupiah, sampai: Tanggal) { await this.rpc('atur_cadangan', { p_jumlah: jumlah, p_sampai: sampai }); }
   async lepasCadangan(jumlah: Rupiah, alasan: string) { await this.rpc('lepas_cadangan', { p_jumlah: jumlah, p_alasan: alasan }); }
   async ajukanKeluarTerkait(i: { ptId: string; lawanId: string; jumlah: Rupiah; mulai: Tanggal; sampai: Tanggal; alasan: string }) {
@@ -240,7 +248,7 @@ export class SumberSupabase implements SumberData {
     const isi = await this.muat();
     const sebelum = new Map(Object.entries(isi).map(([k, v]) => [k, Array.isArray(v) ? v.length : 0]));
     const r = terapkanPaket(isi, p, () => crypto.randomUUID());
-    const peta: [keyof IsiData, string][] = [['pt', 'pt'], ['lawan', 'lawan'], ['rekening', 'rekening'], ['saldoAwal', 'saldo_awal'], ['fasilitas', 'fasilitas'], ['jadwalFasilitas', 'jadwal_fasilitas'], ['kategori', 'kategori'], ['versi', 'versi_rencana'], ['driver', 'driver'], ['sel', 'sel'], ['aging', 'aging_ar'], ['icSaldo', 'ic_saldo'], ['pengaturan', 'pengaturan']];
+    const peta: [keyof IsiData, string][] = [['pt', 'pt'], ['lawan', 'lawan'], ['rekening', 'rekening'], ['saldoAwal', 'saldo_awal'], ['fasilitas', 'fasilitas'], ['jadwalFasilitas', 'jadwal_fasilitas'], ['kategori', 'kategori'], ['versi', 'versi_rencana'], ['driver', 'driver'], ['sel', 'sel'], ['aging', 'aging_ar'], ['icSaldo', 'ic_saldo'], ['pengaturan', 'pengaturan'], ['gerbang', 'gerbang'], ['pekerjaan', 'pekerjaan']];
     for (const [k, tabel] of peta) {
       const arr = isi[k] as unknown as Record<string, unknown>[];
       const baru = arr.slice(sebelum.get(k) ?? 0);
@@ -249,6 +257,7 @@ export class SumberSupabase implements SumberData {
         const s = snake(x);
         if (tabel === 'versi_rencana') delete s.dibuat;
         if (tabel === 'sel') { delete s.diubah; delete s.diubah_oleh; }
+        if (tabel === 'pekerjaan') { delete s.dibuat; delete s.ditutup; }
         return s;
       });
       const { error } = await this.sb.from(tabel).upsert(rows);
