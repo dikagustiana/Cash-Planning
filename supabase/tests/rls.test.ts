@@ -37,6 +37,8 @@ const ID = {
 
 /** Senin minggu ini & sekitarnya, dihitung di WIB seperti privat.hari_ini(). */
 let SENIN = '';
+/** Tanggal hari ini menurut WIB, sama dengan privat.hari_ini() yang dipakai skema & seed (bukan current_date UTC). */
+let HARI = '';
 const tambah = (t: string, n: number) => new Date(Date.parse(t + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 
 type Q = (sql: string, params?: unknown[]) => Promise<pg.QueryResult>;
@@ -71,6 +73,7 @@ async function admin(sql: string, params: unknown[] = []) {
 beforeAll(async () => {
   const r = await admin(`select (privat.hari_ini() - (extract(isodow from privat.hari_ini())::int - 1))::text as s`);
   SENIN = r.rows[0].s;
+  HARI = (await admin(`select privat.hari_ini()::text as h`)).rows[0].h;
   const sql = `
   insert into auth.users (id, email) values
     ('${U.pemilik}','p@contoh.test'),('${U.kontroler}','k@contoh.test'),('${U.keuGJP}','g@contoh.test'),
@@ -118,7 +121,7 @@ beforeAll(async () => {
   const c = await pool.connect();
   await c.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify({ sub: U.pemilik })]);
   await c.query('set role authenticated');
-  await c.query(`select setor_pusat(current_date, 10000, 'Dana Pusat REKAAN')`);
+  await c.query(`select setor_pusat('${HARI}'::date, 10000, 'Dana Pusat REKAAN')`);
   await c.query(`select atur_cadangan(3000, privat.hari_ini() + 30)`);
   await c.query('reset role');
   await c.query(`select set_config('request.jwt.claims', '', false)`);
@@ -290,6 +293,30 @@ describe('Dana Pusat: tidak ada uang tercatat cair tanpa persetujuan Pemilik', (
       expect(ev.rows[0].s).toEqual(['diusulkan', 'disetujui', 'dicatat_keluar']);
       const rah = await q(`select count(*)::int n from pencairan_rahasia where pencairan_id = $1 and pusat_sebelum is not null and potret_rencana is not null`, [id]);
       expect(rah.rows[0].n).toBe(1);
+    });
+  });
+
+  it('P5 #3 jadwal kembali diatur ulang sesudah bayar sebagian: sisa pokok tidak terhitung dua kali', async () => {
+    await sebagai(U.pemilik, async (q) => {
+      const id = await usul(q);
+      await q(`select setujui_pencairan($1, $2)`, [id, ID.versiGJP]);
+      await q(`select catat_keluar_pencairan($1, 'PUSAT/tf.pdf', 'PUSAT/perjanjian.pdf')`, [id]);
+      const k = (await q(`select id from pencairan_kembali where pencairan_id = $1`, [id])).rows[0].id;
+      // pinjaman 1.000, diterima 400 pokok + 10 bunga
+      await q(`select catat_kembali_diterima($1, 400, 10, $2)`, [k, SENIN]);
+      // sisa pokok 1.000 - 400 = 600, dijadwal ulang 2 × 300
+      await q(`select atur_jadwal_kembali($1, $2::jsonb)`, [id, JSON.stringify([{ tanggal: tambah(SENIN, 28), pokok: 300, bunga: 5 }, { tanggal: tambah(SENIN, 56), pokok: 300, bunga: 5 }])]);
+      const r = await q(`select coalesce(sum(pokok - pokok_diterima) filter (where status = 'rencana'), 0)::int sisa,
+                                coalesce(sum(pokok_diterima), 0)::int diterima, count(*)::int n from pencairan_kembali where pencairan_id = $1`, [id]);
+      // tangan: rencana tersisa = 300 + 300 = 600 (bukan 600 + 600 = 1.200); yang sudah diterima tetap 400
+      expect(r.rows[0]).toMatchObject({ sisa: 600, diterima: 400, n: 3 });
+      // baris lama ditutup sebesar yang diterima
+      const lama = (await q(`select pokok, bunga, status from pencairan_kembali where id = $1`, [k])).rows[0];
+      expect(lama).toMatchObject({ pokok: '400', bunga: '10', status: 'diterima_pusat' });
+      // jadwal ulang berikutnya tetap konsisten: sisa masih 600
+      await q(`select atur_jadwal_kembali($1, $2::jsonb)`, [id, JSON.stringify([{ tanggal: tambah(SENIN, 84), pokok: 600, bunga: 0 }])]);
+      const r2 = await q(`select coalesce(sum(pokok - pokok_diterima) filter (where status = 'rencana'), 0)::int sisa from pencairan_kembali where pencairan_id = $1`, [id]);
+      expect(r2.rows[0].sisa).toBe(600);
     });
   });
 
@@ -523,12 +550,12 @@ describe('perbaikan P3 (jalan lewat)', () => {
   it('#4 impor rekening koran tanpa berkas & saldo rekening koran tanpa impor ditolak', async () => {
     expect(await ditolak(U.keuGJP, `insert into impor (pt_id, jenis, bank, nama_berkas) values ('GJP','rekening_koran','BCA','palsu.csv')`)).toMatch(/sudah diunggah/);
     expect(await ditolak(U.keuGJP, `insert into impor (pt_id, jenis, bank, nama_berkas, storage_path) values ('GJP','rekening_koran','BCA','palsu.csv','GJP/tidak-ada.csv')`)).toMatch(/sudah diunggah/);
-    expect(await ditolak(U.keuGJP, `insert into saldo_awal (pt_id, rekening_id, tanggal, saldo, status) values ('GJP',$1,current_date,5,'rekening_koran')`, [ID.rekGJP])).toMatch(/hanya dari impor/);
+    expect(await ditolak(U.keuGJP, `insert into saldo_awal (pt_id, rekening_id, tanggal, saldo, status) values ('GJP',$1,'${HARI}'::date,5,'rekening_koran')`, [ID.rekGJP])).toMatch(/hanya dari impor/);
     await sebagai(U.keuGJP, async (q) => {
       await q(`insert into storage.objects (bucket_id, name) values ('rekening-koran','GJP/2026/rk.csv')`);
       const i = (await q(`insert into impor (pt_id, jenis, bank, nama_berkas, storage_path) values ('GJP','rekening_koran','BCA','rk.csv','GJP/2026/rk.csv') returning id`)).rows[0].id;
-      await q(`insert into saldo_awal (pt_id, rekening_id, tanggal, saldo, status, impor_id) values ('GJP',$1,current_date,5,'rekening_koran',$2)`, [ID.rekGJP, i]);
-      await q(`insert into saldo_awal (pt_id, rekening_id, tanggal, saldo, status) values ('GJP',$1,current_date - 3,5,'perkiraan')`, [ID.rekGJP]);
+      await q(`insert into saldo_awal (pt_id, rekening_id, tanggal, saldo, status, impor_id) values ('GJP',$1,'${HARI}'::date,5,'rekening_koran',$2)`, [ID.rekGJP, i]);
+      await q(`insert into saldo_awal (pt_id, rekening_id, tanggal, saldo, status) values ('GJP',$1,'${HARI}'::date - 3,5,'perkiraan')`, [ID.rekGJP]);
     });
   });
   it('#9 mutasi tidak bisa diberi label Dana Pusat tanpa pencairan yang sudah keluar', async () => {
@@ -536,7 +563,7 @@ describe('perbaikan P3 (jalan lewat)', () => {
     await admin(`insert into anggota_pt values ($1, 'UJIC') on conflict do nothing`, [U.keuGJP]);
     const k = (await admin(`insert into kategori (pt_id, kode, nama, arah, kelompok, lawan_id) values ('UJIC','DANA','Dana','masuk','dana_pusat_masuk',$1) returning id`, [ID.lawanPusat])).rows[0].id;
     const r = (await admin(`insert into rekening (pt_id, bank, nama_tampil) values ('UJIC','BCA','Op') returning id`)).rows[0].id;
-    expect(await ditolak(U.keuGJP, `insert into mutasi (pt_id, rekening_id, tanggal, keterangan, jumlah, sidik, kategori_id) values ('UJIC',$1,current_date,'SETOR REKAAN',100,'s-ujic',$2)`, [r, k])).toMatch(/Dana Pusat masuk/);
+    expect(await ditolak(U.keuGJP, `insert into mutasi (pt_id, rekening_id, tanggal, keterangan, jumlah, sidik, kategori_id) values ('UJIC',$1,'${HARI}'::date,'SETOR REKAAN',100,'s-ujic',$2)`, [r, k])).toMatch(/Dana Pusat masuk/);
   });
   it('#11 keuangan PT tidak bisa menempel fasilitas ke pencairan', async () => {
     const c = (await admin(`select id from pencairan where pt_id = 'GJP' limit 1`)).rows[0]?.id;
@@ -560,7 +587,7 @@ describe('pekerjaan', () => {
   it('keuangan PT tidak bisa mengubah judul/rupiah/kunci pekerjaan (P4 #13)', async () => {
     expect(await ditolak(U.keuGJP, `update pekerjaan set rupiah_dibuka = 1 where kunci = 'k:gjp'`)).toMatch(/hanya boleh mengubah status/);
     expect(await ditolak(U.keuGJP, `update pekerjaan set judul = 'lain' where kunci = 'k:gjp'`)).toMatch(/hanya boleh mengubah status/);
-    await sebagai(U.keuGJP, (q) => q(`update pekerjaan set pic = 'Staf REKAAN', tenggat = current_date where kunci = 'k:gjp'`));
+    await sebagai(U.keuGJP, (q) => q(`update pekerjaan set pic = 'Staf REKAAN', tenggat = '${HARI}'::date where kunci = 'k:gjp'`));
   });
   it('keuangan PT tidak bisa membatalkan pekerjaan atau menjalankan sinkron (#20)', async () => {
     expect(await ditolak(U.keuGJP, `update pekerjaan set status = 'batal' where kunci = 'k:gjp'`)).toMatch(/hanya pemilik\/kontroler/);

@@ -124,3 +124,22 @@ describe('pandangan dari data REKAAN', () => {
     expect(k.saldoAkhir[n]!.dasar + selisih).toBe(jumlahPt);
   });
 });
+
+describe('jadwal kembali (cermin SQL 0013, P5 #3)', () => {
+  it('diatur ulang sesudah bayar sebagian: sisa pokok tidak dihitung dua kali', async () => {
+    const p = sumber(ID_PENGGUNA.pemilik);
+    const d = dataDemo();
+    const versi = d.versi.find((v) => v.ptId === 'GJP' && v.status === 'aktif')!;
+    await p.usulPencairan({ ptId: 'GJP', jumlah: 1_000, minggu: versi.w1, bentuk: 'pinjaman_antarperusahaan', bungaBps: 1000, jatuhTempo: '2027-03-01', alasan: 'uji jadwal kembali REKAAN' } as never);
+    const c = d.pencairan.find((x) => x.alasan === 'uji jadwal kembali REKAAN')!;
+    await p.setujuiPencairan(c.id, versi.id, 'uji: menimpa gerbang REKAAN');
+    await p.catatKeluarPencairan(c.id, 'PUSAT/tf.pdf', 'PUSAT/perjanjian.pdf', null);
+    const k = d.kembali.find((x) => x.pencairanId === c.id)!;
+    await p.catatKembaliDiterima(k.id, 400, 10, versi.w1);
+    await p.aturJadwalKembali(c.id, [{ tanggal: '2027-01-04', pokok: 300, bunga: 5 }, { tanggal: '2027-02-01', pokok: 300, bunga: 5 }]);
+    const baris = d.kembali.filter((x) => x.pencairanId === c.id);
+    // tangan: rencana tersisa 300 + 300 = 600 (bukan 1.200); baris lama ditutup 400/10
+    expect(baris.filter((x) => x.status === 'rencana').reduce((t, x) => t + x.pokok - x.pokokDiterima, 0)).toBe(600);
+    expect(baris.find((x) => x.id === k.id)).toMatchObject({ pokok: 400, bunga: 10, status: 'diterima_pusat' });
+  });
+});

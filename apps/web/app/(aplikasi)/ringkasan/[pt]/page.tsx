@@ -75,7 +75,7 @@ export default async function Ringkasan({ params }: { params: Promise<{ pt: stri
           </tbody>
         </table></div>
 
-        <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
+        <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))' }}>
           <section>
             <h3 className="judul-bagian mb-1">Temuan</h3>
             {x.temuan.length === 0 ? <p className="redup">Tidak ada temuan.</p> : <ul className="list-disc pl-4">{x.temuan.slice(0, 5).map((t, i) => <li key={i}>{t}</li>)}</ul>}

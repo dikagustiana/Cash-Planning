@@ -393,6 +393,10 @@ export class SumberDemo implements SumberData {
     const diterima = this.d.kembali.filter((k) => k.pencairanId === c.id).reduce((s, k) => s + k.pokokDiterima, 0);
     const total = jadwal.reduce((s, j) => s + j.pokok, 0);
     if (total !== c.jumlah - diterima) throw new GalatAturan(`jumlah pokok jadwal (${total}) harus sama dengan sisa pokok`);
+    // P5 #3 (cermin SQL 0013): baris terbayar sebagian ditutup sebesar yang diterima
+    for (const k of this.d.kembali) {
+      if (k.pencairanId === c.id && k.status === 'rencana' && k.pokokDiterima > 0) { k.pokok = k.pokokDiterima; k.bunga = k.bungaDiterima; k.status = 'diterima_pusat'; }
+    }
     this.d.kembali = this.d.kembali.filter((k) => !(k.pencairanId === c.id && k.status === 'rencana' && k.pokokDiterima === 0));
     const fas = this.d.fasilitas.find((f) => f.pencairanId === c.id);
     if (fas) { this.d.jadwalFasilitas = this.d.jadwalFasilitas.filter((j) => j.fasilitasId !== fas.id); fas.keyakinanJadwal = 'B'; }

@@ -45,10 +45,10 @@ export default async function HalamanAkurasi() {
 
       <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(380px, 100%), 1fr))' }}>
         <Bagian judul="Skor per PT" kanan={<UnduhCsv nama="akurasi-per-pt" kolom={['PT', 'n', 'MAPE', 'Bias optimis', 'Skor']} baris={Object.entries(a.perPT).map(([k, s]) => [namaPt(k), s.n, s.mape, s.biasOptimis, s.skor])} />}>
-          <div data-testid="skor-pt"><TabelSkor judulKolom="PT" data={a.perPT} nama={namaPt} lalu={a.mingguLalu} /></div>
+          <div data-testid="skor-pt" className="overflow-x-auto"><TabelSkor judulKolom="PT" data={a.perPT} nama={namaPt} lalu={a.mingguLalu} /></div>
         </Bagian>
         <Bagian judul="Skor per pemilik baris" kanan={<UnduhCsv nama="akurasi-per-pemilik" kolom={['Pemilik', 'n', 'MAPE', 'Bias optimis', 'Skor']} baris={Object.entries(a.perPemilik).map(([k, s]) => [k, s.n, s.mape, s.biasOptimis, s.skor])} />}>
-          <div data-testid="skor-pemilik"><TabelSkor judulKolom="Pemilik" data={a.perPemilik} nama={(k) => k} /></div>
+          <div data-testid="skor-pemilik" className="overflow-x-auto"><TabelSkor judulKolom="Pemilik" data={a.perPemilik} nama={(k) => k} /></div>
         </Bagian>
       </div>
 

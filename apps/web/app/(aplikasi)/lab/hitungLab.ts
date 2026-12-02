@@ -7,7 +7,7 @@ import {
   hitungKasPT, jalankanDriver, driverKeSel, injeksiMinimum, alokasiGrup,
   type InputKasPT, type HasilKasPT, type KodeDriver, type HasilAlokasi, type KebutuhanPT, type HasilDriver, type SelRencana,
 } from '@kas/engine';
-import { barisDariKategori, selKeEngine, mutasiKeEngine, pencairanKeEngine, kembaliKeEngine, type Pandangan } from '@/lib/pandangan';
+import { barisDariKategori, selUntukJendela, mutasiKeEngine, pencairanKeEngine, kembaliKeEngine, type Pandangan } from '@/lib/pandangan';
 
 export interface DataLabPT {
   ptId: string;
@@ -179,7 +179,7 @@ export function bangunDataLab(isi: IsiData, p: Pandangan): DataLabPT[] {
       ptId: id, nama: x.pt.nama, saldoMinimum: x.pt.saldoMinimum,
       inputKas: {
         ptId: id, w1: p.w1, n: 13, hariIni: p.hariIni, saldo, saldoMinimum: x.pt.saldoMinimum,
-        baris: barisDariKategori(isi, id), sel: versi ? selKeEngine(isi, versi.id) : [], mutasi: mutasiKeEngine(isi, id),
+        baris: barisDariKategori(isi, id), sel: selUntukJendela(isi, id, versi, p.w1), mutasi: mutasiKeEngine(isi, id),
         mingguTerkunci: isi.kunciMinggu.filter((k) => k.ptId === id).map((k) => k.minggu),
         pencairan: pencairan.filter((c) => c.ptId === id), kembali: kembali.filter((k) => k.ptId === id),
       },

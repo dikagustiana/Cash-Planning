@@ -2,6 +2,7 @@
  * Pandangan: dari IsiData (yang sudah disaring hak akses) ke semua angka layar.
  * Murni — diuji dengan data REKAAN. Dikerjakan mandor.
  */
+import { gulirSementara } from './gulirSementara';
 import type { IsiData, Kategori, PT, VersiRencana } from '@kas/data';
 import {
   hitungKasPT, hitungPusat, konsolidasi, putusanPT, periksaGerbang, dscr, injeksiMinimum, airTerjun,
@@ -72,10 +73,19 @@ export function mutasiKeEngine(isi: IsiData, ptId: string): Mutasi[] {
 }
 
 export function selKeEngine(isi: IsiData, versiId: string): SelRencana[] {
-  return isi.sel.filter((s) => s.versiId === versiId).map((s) => ({
+  return isi.sel.filter((s) => s.versiId === versiId).map(selDataKeEngine);
+}
+
+/** Sel versi aktif untuk mesin pada jendela W1 layar; versi yang tertinggal digulir sementara (P5 #2). */
+export function selUntukJendela(isi: IsiData, ptId: string, versi: VersiRencana | null, w1: Tanggal): SelRencana[] {
+  return versi ? gulirSementara(isi, ptId, versi, w1).sel.map(selDataKeEngine) : [];
+}
+
+function selDataKeEngine(s: IsiData['sel'][number]): SelRencana {
+  return {
     barisId: s.kategoriId, minggu: s.minggu, nilai: s.nilai, rendah: s.rendah, tinggi: s.tinggi, keyakinan: s.keyakinan,
     asal: s.asal, usdSen: s.usdSen, kursX100: s.kursX100, catatan: s.catatan, persetujuanId: s.persetujuanId,
-  }));
+  };
 }
 
 export function pencairanKeEngine(isi: IsiData): Pencairan[] {
@@ -183,8 +193,10 @@ export function bangunPandangan(isi: IsiData, hariIni: Tanggal, opsi: { injeksiL
       const r = isi.rekening.find((x) => x.id === s.rekeningId);
       return { rekeningId: s.rekeningId, nama: r?.namaTampil, bank: r?.bank, tanggal: s.tanggal, saldo: s.saldo, status: s.status };
     });
+    // versi yang belum digulir ke W1 layar: gulir sementara di memori (P5 #2)
+    const gs = versi ? gulirSementara(isi, pt.id, versi, w1) : null;
     const dasar = {
-      ptId: pt.id, w1, n: 13, hariIni, saldo, baris, sel: versi ? selKeEngine(isi, versi.id) : [], mutasi: mutasiKeEngine(isi, pt.id),
+      ptId: pt.id, w1, n: 13, hariIni, saldo, baris, sel: gs ? gs.sel.map(selDataKeEngine) : [], mutasi: mutasiKeEngine(isi, pt.id),
       mingguTerkunci: isi.kunciMinggu.filter((k) => k.ptId === pt.id).map((k) => k.minggu), pencairan, kembali,
       injeksiLab: opsi.injeksiLab?.[pt.id],
     };
@@ -209,8 +221,9 @@ export function bangunPandangan(isi: IsiData, hariIni: Tanggal, opsi: { injeksiL
     const temuan: string[] = [...kas.peringatan];
     const tanpaIzin = keluarTerkaitTanpaIzin(isi, pt.id);
     if (tanpaIzin.length) temuan.unshift(`${tanpaIzin.length} keluar ke pihak terkait tanpa persetujuan Pemilik`);
-    if (d.langgar) temuan.push(`DSCR di bawah covenant ${(covenantX100! / 100).toFixed(2)}x`);
+    if (d.langgar) temuan.push(`DSCR di bawah covenant ${(covenantX100! / 100).toFixed(2).replace('.', ',')}x`);
     if (!versi) temuan.unshift('belum ada versi rencana aktif');
+    if (versi && gs && gs.minggu > 0) temuan.unshift(`rencana belum digulir: versi aktif mulai ${versi.w1}, layar mulai ${w1}. Angka memakai gulir sementara (${gs.dibawa} sisa minggu lalu dibawa ke W1, keyakinan C) — tekan Gulir di layar Aktual`);
     const putusan = versi ? putusanPT(kas, pt.nama) : `${pt.nama}: belum ada rencana aktif — angka hanya dari saldo dan aktual.`;
     hasil.push({ pt: { ...pt, saldoMinimum: saldoMin }, versi, baris, kategori: isi.kategori.filter((k) => k.ptId === pt.id), kas, kasDenganUsulan, putusan, gerbang, dscr: d, covenantX100, injeksiDasar, injeksiPesimis, airTerjun: at, usulanPending, mutasiBelumCocok: belum, temuan });
     pasangan.push(...pasanganAkurasi(isi, pt.id, baris));
